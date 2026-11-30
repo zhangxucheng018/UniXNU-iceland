@@ -8,7 +8,7 @@ summary = "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 16 GB RAM, 3392x2400)
 
 [[area]]
 id = "configuration"
-status = "in_progress"
+status = "planned"
 components = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "GopFramebuffer", "AppleKeyStoreState", "RamBlock", "VerifiedRoot", "ArmSmmu4K"]
 paths = ["board.toml", "feeds.toml", "configs/**", ".gitignore"]
 inputs = ["Live OPD2513 (OP6547L1, ColorOS OPD2513_16.0.10.500(CN01), Android 16, active slot _b) hardware baseline and live.dts."]
@@ -36,7 +36,7 @@ evidence = []
 
 [[area]]
 id = "cpu"
-status = "in_progress"
+status = "planned"
 components = ["ArmCpu", "ArmDTPlatform"]
 paths = ["dts/**"]
 inputs = ["SM8850P 8 Oryon cores: 6x M (MIDR 0x512f0021, MPIDR 0x000..0x500) + 2x P (MIDR 0x513f0021, MPIDR 0x10000..0x10100); GICv3 GICD 0x17000000 / GICR 0x17080000 (stride 0x40000); 19.2 MHz timer; PSCI 1.0 SMC."]
@@ -176,7 +176,7 @@ evidence = []
 
 [[area]]
 id = "diagnostics"
-status = "in_progress"
+status = "planned"
 components = []
 paths = []
 inputs = ["Phase 0 host probes (pac_el0_probe, phase0_collect.py), Phase 2 AdvancedLogDxe QR exporter, Phase 3 UFS persistent log loop."]
