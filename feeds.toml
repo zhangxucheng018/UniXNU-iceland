@@ -1,0 +1,6 @@
+[[source]]
+name = "sm8850"
+kind = "soc"
+# Local SoC checkout (UniXNU-sm8850-common @ 8ac73efcac953fcdf3d67fbc6151dacf2d8a8fc4).
+# Replace with git + 40-char commit when publishing UniXNU-sm8850-common to a remote.
+local = "../UniXNU-sm8850-common"

@@ -1,0 +1,14 @@
+# Proprietary firmware files extracted locally from stock OPD2513 /vendor/firmware (never committed).
+# Phase 6 (Adreno 840v2, qcom,chipid 0x44050a01):
+# vendor/firmware/gen80000_aqe.fw
+# vendor/firmware/gen80000_gmu.bin
+# vendor/firmware/gen80000_sqe.fw
+# vendor/firmware/gen80000_zap.mbn
+# vendor/firmware/gen80200_aqe.fw
+# vendor/firmware/gen80200_gmu.bin
+# vendor/firmware/gen80200_sqe.fw
+# vendor/firmware/gen80200_zap.mbn
+# vendor/firmware/gen80900_aqe.fw
+# vendor/firmware/gen80900_gmu.bin
+# vendor/firmware/gen80900_sqe.fw
+# vendor/firmware/gen80900_zap.mbn

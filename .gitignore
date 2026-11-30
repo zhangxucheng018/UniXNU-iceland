@@ -1,0 +1,10 @@
+local.toml
+*.dtb
+*.img
+*.bin
+*.ipsw
+*.dmg
+*.aea
+build/
+out/
+__pycache__/

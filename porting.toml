@@ -1,0 +1,189 @@
+schema_version = 1
+
+[device]
+name = "opd2513"
+soc = "SM8850P"
+os_profile = "macos-27.3-26C5035r"
+summary = "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 16 GB RAM, 3392x2400). Phase 0 live hardware capture, A/B anti-brick backup, fastboot boot test, and 8-core EL0 PAC probe (APA3=5/GPA3=1/FEAT_FPAC) complete."
+
+[[area]]
+id = "configuration"
+status = "in_progress"
+components = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "GopFramebuffer", "AppleKeyStoreState", "RamBlock", "VerifiedRoot", "ArmSmmu4K"]
+paths = ["board.toml", "feeds.toml", "configs/**", ".gitignore"]
+inputs = ["Live OPD2513 (OP6547L1, ColorOS OPD2513_16.0.10.500(CN01), Android 16, active slot _b) hardware baseline and live.dts."]
+configuration = ["Format 2 board.toml targeting upstream macos-27.3-26C5035r (Mac17,11 / chip_id 6050), local sm8850 SoC feed, opd2513_macos_defconfig."]
+procedure = ["./unixnu defconfig opd2513_macos_defconfig -D ../UniXNU-opd2513 && ./unixnu fetch && ./unixnu status --json && ./unixnu tree"]
+findings = ["2026-12-01: Phase 0 live capture confirmed 16 GB RAM (differs from 12 GB OPD2514), SM8850P 8-core topology, bootimg v4, 768 MiB fastboot max-download-size, and active slot _b (slot _a unbootable)."]
+completion = ["All source pins resolve; every selected component has a record; status shows the intended overrides and patch order."]
+limits = ["SoC feed currently points to local ../UniXNU-sm8850-common until published."]
+next_action = ["Verify ./unixnu status --json and ./unixnu tree, then begin Phase 2 UEFI build."]
+evidence = []
+
+[[area]]
+id = "firmware"
+status = "planned"
+components = ["DarwinBoot", "GopFramebuffer"]
+paths = ["proprietary-files.txt"]
+inputs = ["Mu-Silicium KaanapaliPkg + OPD2513 live memory map (16 GB RAM, cont_splash_region 0xfc800000 / 43 MiB, 3392x2400) + UniXNUPkg AdvancedLogDxe QR exporter."]
+configuration = ["Platforms/OnePlus/opd2513Pkg/opd2513.dsc, opd2513.fdf, Resources/Configs/opd2513.toml."]
+procedure = ["./unixnu build package && ./unixnu build firmware && ./unixnu bootimg --uefi ../uefi-opd2513 --dtb opd2513.dtb --ramdisk none"]
+findings = ["2026-12-01: Stock boot_b.img RAM boot via fastboot boot verified (2.63s, returns cleanly to Android)."]
+completion = ["Firmware image builds, enters UniXNU, publishes the framebuffer, exports QR log via AdvancedLogDxe, and preserves documented memory reservations."]
+limits = ["UEFI package bring-up starts in Phase 2."]
+next_action = ["Build SILICIUM_UEFI.fd and test fastboot boot to UniXNU menu."]
+evidence = []
+
+[[area]]
+id = "cpu"
+status = "in_progress"
+components = ["ArmCpu", "ArmDTPlatform"]
+paths = ["dts/**"]
+inputs = ["SM8850P 8 Oryon cores: 6x M (MIDR 0x512f0021, MPIDR 0x000..0x500) + 2x P (MIDR 0x513f0021, MPIDR 0x10000..0x10100); GICv3 GICD 0x17000000 / GICR 0x17080000 (stride 0x40000); 19.2 MHz timer; PSCI 1.0 SMC."]
+configuration = ["UniXNU-sm8850-common/dts/sm8850.dtsi + ArmCpu + ArmDTPlatform."]
+procedure = ["Phase 0.3 EL0 PAC probe (probes/pac_el0_probe) on all 8 cores; Phase 2.3 EL1 5-key PAC probe."]
+findings = ["2026-12-01: All 8 online cores passed EL0 PAC probe (page_size=4096, ID_AA64ISAR2_EL1=0x5110 -> APA3=5 QARMA3+FEAT_FPAC, GPA3=1; PACIA/AUTIA and tamper FPAC trap verified)."]
+completion = ["Every enabled CPU reaches its entry checkpoint, EL1 5-key PAC write/read/restore passes without Gunyah trap, and timer/IPI handling works."]
+limits = ["EL1 PAC key-register verification pending Phase 2 kernel entry."]
+next_action = ["Complete Phase 2 DarwinBoot handoff and EL1 PAC probe."]
+evidence = []
+
+[[area]]
+id = "memory"
+status = "planned"
+components = ["ArmSmmu4K"]
+paths = ["dts/**"]
+inputs = ["16 GB RAM (low 0x81960000..0xff7fffff + high 0x880000000..0xbffffffff), apps-smmu@15000000 (qcom,qsmmu-v500), reserved-memory map from live.dts."]
+configuration = ["dts/opd2513.dts memory and reserved-memory nodes; uefi-opd2513 MemoryMapLib."]
+procedure = ["Verify every firmware/Gunyah/TZ/AOP/SMEM/splash reservation matches live.dts before enabling DMA."]
+findings = ["2026-12-01: Extracted complete reserved-memory map and iomem from live OPD2513."]
+completion = ["All handoff regions are accounted for and each enabled DMA engine accesses its allocated range with the documented cache policy."]
+limits = ["SMMU stage-1 takeover pending Phase 3 UFS bring-up."]
+next_action = ["Validate UEFI memory map in Phase 2 and SMMU SID 0x60 in Phase 3."]
+evidence = []
+
+[[area]]
+id = "storage"
+status = "planned"
+components = ["RamBlock", "VerifiedRoot"]
+paths = ["board.toml"]
+inputs = ["UFS 4.1 ufshc@1d84000 (ice 0x1d88000, mcq 0x1da0000/0x1da4000/0x1da5000), ufsphy_mem@1d80000 (qcom,ufs-phy-qmp-v4-canoe), IRQ SPI 0x109, apps-smmu SID 0x60, 4096 B sectors across sda..sdf."]
+configuration = ["board.toml [userdata] reflects live sda userdata (4444908..124444666); Phase 3 will designate a dedicated UFS log region and Phase 5 a dedicated dual-system root partition."]
+procedure = ["Phase 3 priority mainline: NativeUfs 5-stage verification + watchdog timed return + persistent UFS log loop."]
+findings = ["2026-12-01: Exported full GPT for sda..sdf (all 4096 B sectors; sda 474.7 GiB, rawdump 256 MiB, userdata 457.8 GiB)."]
+completion = ["Host: register, clock, link and SMMU facts match inventory.", "Reads: SCSI capacity, GPT and known blocks match.", "Writes/Persistence: bounded log region survives reboot.", "Root: OS/SystemOS/App volumes mount and launchd starts."]
+limits = ["SM8850 UFS 4.1 driver adaptation starts in Phase 3."]
+next_action = ["Complete Phase 2 entry, then prioritize Phase 3 UFS + watchdog log loop."]
+evidence = []
+
+[[area]]
+id = "display"
+status = "planned"
+components = ["GopFramebuffer"]
+paths = ["dts/**"]
+inputs = ["9800000.qcom,mdss_mdp, dual-DSI panel XN251_P_D_A0024_vid (3392x2400 @ 120 Hz, PanelID 0x00AC8000), cont_splash_region 0xfc800000 (43 MiB), external KTZ8869 backlight (max 4095)."]
+configuration = ["UEFI Simple FrameBuffer 3392x2400x32 at 0xfc800000; XNU vc-text=1 then WindowServer handoff."]
+procedure = ["Phase 2 GOP console -> Phase 6 WindowServer / loginwindow / Finder."]
+findings = ["2026-12-01: Confirmed dual-DSI 1696x2 = 3392 by 2400, 120 Hz timing@0, cont_splash_region 0xfc800000/0x2b00000, KTZ8869 backlight."]
+completion = ["A known frame appears with correct geometry and colors, then WindowServer and backlight controls work."]
+limits = ["Scanout and KTZ8869 I2C backlight adaptation pending Phase 6."]
+next_action = ["Verify 3392x2400 GOP scanout in Phase 2 UEFI menu."]
+evidence = []
+
+[[area]]
+id = "input"
+status = "planned"
+components = []
+paths = []
+inputs = ["Touch IC novatek,nf_nt36536 on 1a80000.spi (qupv3_4_geni_se@1ac0000) + touchpanel_pen; gpio-keys + pmk8850 pon_hlos@1300 (pwrkey/resin); pogo_wakeup."]
+configuration = ["Pending Phase 6 HID/SPI touch and button drivers."]
+procedure = ["Phase 2 UEFI keys -> Phase 6 Novatek NT36536 SPI + USB/pogo keyboard."]
+findings = ["2026-12-01: Identified touch IC as novatek,nf_nt36536 on SPI 0x1a80000 (close family to NT36532)."]
+completion = ["Touches map to the 3392x2400 display, buttons work, and keyboard/mouse input operates macOS desktop."]
+limits = ["Pending Phase 6."]
+next_action = ["Verify volume/power key navigation in Phase 2 UEFI menu."]
+evidence = []
+
+[[area]]
+id = "gpu"
+status = "planned"
+components = []
+paths = ["proprietary-files.txt"]
+inputs = ["Adreno840v2 (qcom,kgsl-3d0@3d00000, chipid 0x44050a01, kgsl-smmu@3da0000), stock /vendor/firmware/gen80000/80200/80900_* firmware."]
+configuration = ["Pending Phase 6 Adreno 840 + Metal bridge."]
+procedure = ["Phase 6 milestone A (desktop render) -> milestone B (Adreno 840 hardware Metal acceleration)."]
+findings = ["2026-12-01: Confirmed Adreno840v2 chipid 0x44050a01 and firmware inventory."]
+completion = ["GPU submissions complete, mapping/fence handling is correct, and macOS WindowServer/Metal renders smoothly."]
+limits = ["Pending Phase 6."]
+next_action = ["Keep GPU disabled until Phase 5 launchd and Phase 6 display handoff pass."]
+evidence = []
+
+[[area]]
+id = "network"
+status = "planned"
+components = []
+paths = []
+inputs = ["PCIe0 pcie@1c00000 -> cnss (0000:01:00.0) Wi-Fi/BT subsystem."]
+configuration = ["Pending Phase 7."]
+procedure = ["Pending Phase 7."]
+findings = ["2026-12-01: Confirmed cnss device on PCIe bus 0000:01:00.0 (0x40400000..0x405fffff)."]
+completion = ["Scanning, association, address configuration and sustained traffic pass."]
+limits = ["Pending Phase 7."]
+next_action = ["Defer until Phase 6 macOS desktop is reached."]
+evidence = []
+
+[[area]]
+id = "audio"
+status = "planned"
+components = []
+paths = []
+inputs = ["canoe-mtp-snd-card / SPF ADSP platform."]
+configuration = ["Pending Phase 7."]
+procedure = ["Pending Phase 7."]
+findings = ["2026-12-01: Recorded SPF sound card presence in Phase 0 sysfs capture."]
+completion = ["Speaker and audio HAL playback/capture routes function cleanly."]
+limits = ["Pending Phase 7."]
+next_action = ["Defer until Phase 6 macOS desktop is reached."]
+evidence = []
+
+[[area]]
+id = "power"
+status = "planned"
+components = []
+paths = []
+inputs = ["qcom,wdt@17600000 (bark 11000ms, pet 9360ms), pmk8850 SPMI arbiter@c400000, PSCI 1.0."]
+configuration = ["Pending Phase 3 watchdog handover and Phase 7 battery/PM."]
+procedure = ["Phase 3 UEFI/XNU watchdog timed-return loop -> Phase 7 battery/cpufreq."]
+findings = ["2026-12-01: Confirmed qcom,wdt@17600000 and pmk8850 SPMI addresses."]
+completion = ["Watchdog handover and timed bootloader return work reliably; battery/thermal telemetry accurate."]
+limits = ["Pending Phase 3 and Phase 7."]
+next_action = ["Wire watchdog timed return in Phase 3."]
+evidence = []
+
+[[area]]
+id = "packaging"
+status = "planned"
+components = ["XnuPrelink", "SoftwareAES", "AppleKeyStoreState"]
+paths = ["patches/**"]
+inputs = ["Upstream macos-27.3-26C5035r profile (Mac17,11 / k114cap), bootimg v4 (page_size 4096, max-download-size 768 MiB)."]
+configuration = ["board.toml [payload], [payload.adt], [payload.runtime]."]
+procedure = ["Phase 2 empty-ramdisk bootimg -> Phase 4-5 full macOS payload + userdata-root.img."]
+findings = ["2026-12-01: Confirmed bootimg header v4 and 768 MiB fastboot download limit."]
+completion = ["Kernel and prelink succeed, payload contains all declared inputs, and boot image matches bootloader format."]
+limits = ["Pending Phase 2-5."]
+next_action = ["Verify ./unixnu tree in Phase 1.5, then build Phase 2 minimal firmware bootimg."]
+evidence = []
+
+[[area]]
+id = "diagnostics"
+status = "in_progress"
+components = []
+paths = []
+inputs = ["Phase 0 host probes (pac_el0_probe, phase0_collect.py), Phase 2 AdvancedLogDxe QR exporter, Phase 3 UFS persistent log loop."]
+configuration = ["board.toml [payload] tools = true; Phase 3 dedicated UFS log region."]
+procedure = ["Phase 0 probes archived in ../../evidence/phase0/; Phase 3 automated fastboot -> watchdog -> UFS log decode loop."]
+findings = ["2026-12-01: Archived Phase 0 baseline, SHA-256 backups, fastboot getvar, and 8-core EL0 PAC JSON report."]
+completion = ["Each claimed milestone has a reproducible command, matching revision, and archived evidence."]
+limits = ["UFS persistent log loop pending Phase 3."]
+next_action = ["Enable AdvancedLogDxe QR export in Phase 2 UEFI build."]
+evidence = []
