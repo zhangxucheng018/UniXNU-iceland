@@ -77,6 +77,9 @@ packages = [
 ]
 
 [firmware.defines]
+ENABLE_SECUREBOOT = "0"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
 DEVICE_MODEL = "opd2513"
 BUILDID_STRING = "opd2513-macos"
 
