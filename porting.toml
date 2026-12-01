@@ -4,22 +4,23 @@ schema_version = 1
 name = "iceland"
 soc = "SM8850P"
 os_profile = "macos-27.3-26C5035r"
-summary = "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 16 GB RAM, 3392x2400). Phase 0-1 complete; Phase 2-3 UEFI 2-round unmanned UFS 4.1 log loop passed, 20s Gunyah HW WDT armed at ExitBootServices, arm64e macOS 27.3 (26C5035r) full prelinked fileset kernel built on Linux, and all IPSW OS/SystemOS/App DMGs decrypted."
+summary = "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 16 GB RAM, 3392x2400). Phase 0-1 and Phase 4 (IPSW OS/SystemOS/App + macOS APFS data.dbr) complete; UEFI 2-round unmanned UFS 4.1 log loop, DarwinBoot handoff, and XNU Stage 3 (4K MMU ON + EL1 PAC init + PSCI auto-reset) verified on hardware; full prelinked MH_FILESET kernel rebuilt for EL1 5-key PAC verification."
 
 [[area]]
 id = "configuration"
 status = "implemented"
 components = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "GopFramebuffer", "AppleKeyStoreState", "RamBlock", "VerifiedRoot", "ArmSmmu4K"]
-paths = ["board.toml", "feeds.toml", "configs/**", ".gitignore"]
+paths = ["board.toml", "feeds.toml", "configs/**", ".gitignore", ".github/**"]
 inputs = ["Live OPD2513 (OP6547L1, ColorOS OPD2513_16.0.10.500(CN01), Android 16, active slot _b) hardware baseline and live.dts."]
-configuration = ["Format 2 board.toml targeting upstream macos-27.3-26C5035r (Mac17,11 / chip_id 6050), local sm8850 SoC feed, iceland_macos_defconfig."]
+configuration = ["Format 2 board.toml targeting upstream macos-27.3-26C5035r (Mac17,11 / chip_id 6050), local sm8850 SoC feed, iceland_macos_defconfig with bound APFS Data volume UUID 0D5A03BA-A045-4978-B6C0-F38FEBD8EC96, and UniXNU porting-record CI workflow."]
 procedure = ["./unixnu defconfig iceland_macos_defconfig -D ../UniXNU-iceland && ./unixnu fetch && ./unixnu status --json && ./unixnu tree"]
-findings = ["2026-12-01: Phase 0 live capture confirmed 16 GB RAM (differs from 12 GB OPD2514), SM8850P 8-core topology, bootimg v4, 768 MiB fastboot max-download-size, and active slot _b (slot _a unbootable). Phase 1 defconfig/fetch/status/tree all passed."]
+findings = ["2026-12-01: Phase 0 live capture confirmed 16 GB RAM (differs from 12 GB OPD2514), SM8850P 8-core topology, bootimg v4, 768 MiB fastboot max-download-size, and active slot _b (slot _a unbootable). Renamed codename to iceland, bound verified data.dbr UUID, added official porting-record CI workflow, and verified defconfig/fetch/status/tree."]
 completion = ["All source pins resolve; every selected component has a record; status shows the intended overrides and patch order."]
 limits = ["SoC feed currently points to local ../UniXNU-sm8850-common until published."]
 next_action = ["Update [userdata] LBAs after owner approves Phase 5 dual-system partition layout."]
 evidence = [
   { kind = "source", reference = "board.toml", result = "Format 2 board configuration targeting macos-27.3-26C5035r and local sm8850 SoC feed; verified via unixnu status and tree." },
+  { kind = "source", reference = ".github/workflows/porting-record.yml", result = "Added official UniXNU/UniXNU porting-record reusable CI workflow for catalog sync compliance." },
 ]
 
 [[area]]
@@ -28,43 +29,49 @@ status = "implemented"
 components = ["DarwinBoot", "GopFramebuffer"]
 paths = ["proprietary-files.txt"]
 inputs = ["Mu-Silicium KaanapaliPkg + OPD2513 live memory map (16 GB RAM, cont_splash_region 0xfc800000 / 43 MiB, 3392x2400) + UniXNUPkg AdvancedLogDxe + Opd2513UfsLogDxe."]
-configuration = ["Platforms/OnePlus/icelandPkg/iceland.dsc, opd2513.fdf, Resources/Configs/iceland.toml; embedded OPD2513P FAT32 RAM block volume; 20s Gunyah EL2 HW WDT in OnExitBootServices."]
+configuration = ["Platforms/OnePlus/icelandPkg/iceland.dsc, iceland.fdf, Resources/Configs/iceland.toml; LibraryClasses.common.UEFI_DRIVER bound to BaseDebugLibAdvancedLogger so DarwinBoot.efi logs into rawdump; OPD2513_ENABLE_GUNYAH_WDT=0 (PSCI reset used instead)."]
 procedure = ["./unixnu build package && ./unixnu build firmware && probes/ufs_log_loop.py loop"]
-findings = ["2026-12-01: SILICIUM_UEFI.fd boots live on OPD2513 via Android v4 boot.img; SimpleFbDxe 3392x2400, IortDtDxe UFS Cache Coherency, AdvancedLogDxe, UniXNUDxe, Fat.efi (64 MiB OPD2513ESP), and DarwinBoot ExitBootServices handoff verified; 20s Gunyah EL2 HW WDT + DEBUG_INFO enabled."]
-completion = ["Firmware image builds, enters UniXNU, publishes the framebuffer, logs via UFS/QR, arms HW WDT at ExitBootServices, and preserves documented memory reservations."]
-limits = ["Pending live verification of the 20s Gunyah HW WDT image after tablet reboot."]
-next_action = ["Boot build/phase2_hw_wdt_native_xnu_boot.img and pull UFS log via probes/ufs_log_loop.py."]
+findings = ["2026-12-01: SILICIUM_UEFI.fd boots live on OPD2513 via Android v4 boot.img; captured 650-line DARWINBOOT handoff log (CurrentEL 1, ID_AA64MMFR0_EL1 0x2100122100001024 4 KiB granule supported, kernel va 0xFFFFFFF007004000 pa 0x8C0004000, 6 GiB owned window, 3392x2400 @ 0xFC800000); confirmed Gunyah WDT bite routes into Qualcomm 900E on OnePlus XBL so WDT is disabled in favor of PSCI SYSTEM_RESET."]
+completion = ["Firmware image builds, enters UniXNU, publishes the framebuffer, logs DarwinBoot handoff via UFS/QR, and preserves documented memory reservations."]
+limits = ["UEFI repository uefi-iceland is currently local pending separate publication."]
+next_action = ["Boot phase2_prelinked_el1_pac_boot.img and verify XNU EL1 5-key PAC + UFS log roundtrip."]
 evidence = [
-  { kind = "source", reference = "board.toml", result = "Firmware build config for uefi-iceland (opd2513.dsc, 0x300000 FD, 20s Gunyah HW WDT at ExitBootServices)." },
+  { kind = "source", reference = "board.toml", result = "Firmware build config for uefi-iceland (iceland.dsc, 0x300000 FD, UEFI_DRIVER AdvancedLogger, PSCI reset path)." },
 ]
 
 [[area]]
 id = "cpu"
-status = "planned"
+status = "implemented"
 components = ["ArmCpu", "ArmDTPlatform"]
 paths = ["dts/**"]
 inputs = ["SM8850P 8 Oryon cores: 6x M (MIDR 0x512f0021, MPIDR 0x000..0x500) + 2x P (MIDR 0x513f0021, MPIDR 0x10000..0x10100); GICv3 GICD 0x17000000 / GICR 0x17080000 (stride 0x40000); 19.2 MHz timer; PSCI 1.0 SMC."]
-configuration = ["UniXNU-sm8850-common/dts/sm8850.dtsi + ArmCpu + ArmDTPlatform."]
-procedure = ["Phase 0.3 EL0 PAC probe (probes/pac_el0_probe) on all 8 cores; Phase 2.3 EL1 5-key PAC probe."]
-findings = ["2026-12-01: All 8 online cores passed EL0 PAC probe (page_size=4096, ID_AA64ISAR2_EL1=0x5110 -> APA3=5 QARMA3+FEAT_FPAC, GPA3=1; PACIA/AUTIA and tamper FPAC trap verified)."]
+configuration = ["UniXNU-sm8850-common/dts/sm8850.dtsi + ArmCpu + ArmDTPlatform + LowExceptionVectorBase PSCI 0x84000009 auto-reset."]
+procedure = ["Phase 0.3 EL0 PAC probe on all 8 cores -> Stage 3 4K MMU-ON + EL1 PAC init hardware probe -> Phase 2.3 prelinked MH_FILESET EL1 5-key PAC probe."]
+findings = ["2026-12-01: All 8 cores passed EL0 PAC probe (page_size=4096, ID_AA64ISAR2_EL1=0x5110 -> APA3=5 QARMA3+FEAT_FPAC, GPA3=1). Verified live XNU Stage 3: start_first_cpu executed PAC_INIT_KEY_STATE and MSR_SCTLR_EL1_X0 (4K MMU + EL1 PAC ON), ran virtual Stage 3 at 0xFFFFFFF00B9D2350, and cleanly auto-rebooted to Android _b via PSCI 0x84000009. Diagnosed raw MH_EXECUTE arm_init hang (unsigned LC_DYLD_CHAINED_FIXUPS FPAC trap) and switched to prelinked MH_FILESET."]
 completion = ["Every enabled CPU reaches its entry checkpoint, EL1 5-key PAC write/read/restore passes without Gunyah trap, and timer/IPI handling works."]
-limits = ["EL1 PAC key-register verification pending Phase 2 kernel entry."]
-next_action = ["Complete Phase 2 DarwinBoot handoff and EL1 PAC probe."]
-evidence = []
+limits = ["Full EL1 5-key read/write/restore probe inside prelinked MH_FILESET pending next device reboot."]
+next_action = ["Run phase2_prelinked_el1_pac_boot.img and verify xnu-early-pac-v2 tag in rawdump."]
+evidence = [
+  { kind = "source", reference = "dts/iceland.dts", result = "OPD2513 device tree referencing SM8850P 8-core topology, GICv3, and PSCI 1.0." },
+  { kind = "source", reference = "patches/xnu-12377/iceland-board-ufs-pac.patch", result = "EL1 5-key PAC probe, LowExceptionVectorBase PSCI 0x84000009 reset, and opd_vm_ready guard." },
+]
 
 [[area]]
 id = "memory"
-status = "planned"
+status = "implemented"
 components = ["ArmSmmu4K"]
 paths = ["dts/**"]
-inputs = ["16 GB RAM (low 0x81960000..0xff7fffff + high 0x880000000..0xbffffffff), apps-smmu@15000000 (qcom,qsmmu-v500), reserved-memory map from live.dts."]
-configuration = ["dts/iceland.dts memory and reserved-memory nodes; uefi-iceland MemoryMapLib."]
-procedure = ["Verify every firmware/Gunyah/TZ/AOP/SMEM/splash reservation matches live.dts before enabling DMA."]
-findings = ["2026-12-01: Extracted complete reserved-memory map and iomem from live OPD2513."]
+inputs = ["16 GB RAM (low 0x81960000..0xff7fffff + high 0x880000000..0xbffffffff), apps-smmu@15000000 (qcom,qsmmu-v500), reserved-memory map from live.dts, 32-bit low-RAM UFS DMA window at 0x82900000 (128 KiB)."]
+configuration = ["dts/iceland.dts memory and reserved-memory nodes; uefi-iceland MemoryMapLib; XNU 32-bit UFS DMA window at 0x82900000 mapped via ml_io_map with byte-wise copies."]
+procedure = ["Verify every firmware/Gunyah/TZ/AOP/SMEM/splash reservation matches live.dts; keep UFS DMA descriptors/buffers below 4 GiB for 32-bit SMMU bypass."]
+findings = ["2026-12-01: Confirmed Gunyah EL2 traps direct apps-smmu@15000000 global register writes while ABL leaves UFS SID 0x60 in 32-bit bypass DMA; XNU .bss at 0x8Cxxxxxxx exceeds 32-bit DMA so XNU UFS DMA was moved to 0x82900000 (128 KiB in Low_Kernel_RAM) with byte-wise IO helpers to avoid dc zva alignment faults on Device memory."]
 completion = ["All handoff regions are accounted for and each enabled DMA engine accesses its allocated range with the documented cache policy."]
-limits = ["SMMU stage-1 takeover pending Phase 3 UFS bring-up."]
-next_action = ["Validate UEFI memory map in Phase 2 and SMMU SID 0x60 in Phase 3."]
-evidence = []
+limits = ["XNU 32-bit 0x82900000 UFS DMA window pending live verification on next device reboot."]
+next_action = ["Verify XNU-32DMA UFS write/readback in phase2_prelinked_el1_pac_boot.img."]
+evidence = [
+  { kind = "source", reference = "dts/iceland.dts", result = "Complete 16 GB RAM and reserved-memory map extracted from live OPD2513." },
+  { kind = "source", reference = "patches/xnu-12377/iceland-board-ufs-pac.patch", result = "32-bit low-RAM UFS DMA window at 0x82900000 with opd_vm_ready guard and byte-wise Device-memory copy helpers." },
+]
 
 [[area]]
 id = "storage"
@@ -72,14 +79,14 @@ status = "implemented"
 components = ["RamBlock", "VerifiedRoot"]
 paths = ["board.toml"]
 inputs = ["UFS 4.1 ufshc@1d84000 (VER=0x400, CAP=0xD5C7031F, MCQ=0, SPI 0x109), ufsphy_mem@1d80000 (qcom,ufs-phy-qmp-v4-canoe), XBSTOR XBUSC1B2AA9TF3 124444672x4096B, rawdump first 8 MiB LBA 49736..51783."]
-configuration = ["UEFI Opd2513UfsLogDxe + XNU iceland-board-ufs-pac.patch bounded to rawdump LBA 49736..51783; Opd2513Ufs ShengUfs adaptation blueprint ready (no 0x15000000 SMMU writes, HIBERN8+SSU wake)."]
-procedure = ["Phase 3 priority mainline: probes/ufs_log_loop.py loop (2 consecutive unmanned UEFI rounds passed) -> XNU UFS + HW WDT loop -> Opd2513Ufs root/data."]
-findings = ["2026-12-01: 2 consecutive unmanned UEFI UFS 4.1 write/reset/readback rounds passed (10116 B AdvancedLogger logs in evidence/runs/uefi-ufs-v2-r1,r2); confirmed apps-smmu@15000000 traps under Gunyah EL2 and HIBERN8_EXIT+SSU ACTIVE to W-LU 0xD0 wakes LUN 0 in ~38 ms."]
+configuration = ["UEFI Opd2513UfsLogDxe + XNU iceland-board-ufs-pac.patch bounded to rawdump LBA 49736..51783 using 32-bit DMA at 0x82900000; Opd2513Ufs ShengUfs adaptation blueprint ready (no 0x15000000 SMMU writes, HIBERN8+SSU wake)."]
+procedure = ["Phase 3 priority mainline: probes/ufs_log_loop.py loop (2 consecutive unmanned UEFI rounds passed) -> XNU UFS + PSCI auto-return loop -> Opd2513Ufs root/data."]
+findings = ["2026-12-01: 2 consecutive unmanned UEFI UFS 4.1 write/reset/readback rounds passed (10116 B AdvancedLogger logs); confirmed apps-smmu@15000000 traps under Gunyah EL2, HIBERN8_EXIT+SSU ACTIVE to W-LU 0xD0 wakes LUN 0 in ~38 ms, and XNU DMA must stay below 4 GiB (0x82900000)."]
 completion = ["Host: register, clock, link and SMMU facts match inventory.", "Reads: SCSI capacity, GPT and known blocks match.", "Writes/Persistence: bounded log region survives reboot.", "Root: OS/SystemOS/App volumes mount and launchd starts."]
 limits = ["XNU-side UFS write/readback and Opd2513Ufs SHNGROOT mounting pending next hardware boot."]
-next_action = ["Pull v4 rawdump log after tablet reboot, then run 2 unmanned HW-WDT XNU rounds."]
+next_action = ["Run 2 consecutive unmanned rounds of phase2_prelinked_el1_pac_boot.img, then port Opd2513Ufs."]
 evidence = [
-  { kind = "source", reference = "patches/xnu-12377/iceland-board-ufs-pac.patch", result = "Bounded rawdump (LBA 49736..51783) SM8850P UFS 4.1 log writer, EL1 5-key PAC probe, panic dump, and Gunyah WDT ping." },
+  { kind = "source", reference = "patches/xnu-12377/iceland-board-ufs-pac.patch", result = "Bounded rawdump (LBA 49736..51783) SM8850P UFS 4.1 32-bit DMA log writer, EL1 5-key PAC probe, panic dump, and PSCI reset." },
 ]
 
 [[area]]
@@ -88,12 +95,12 @@ status = "planned"
 components = ["GopFramebuffer"]
 paths = ["dts/**"]
 inputs = ["9800000.qcom,mdss_mdp, dual-DSI panel XN251_P_D_A0024_vid (3392x2400 @ 120 Hz, PanelID 0x00AC8000), cont_splash_region 0xfc800000 (43 MiB), external KTZ8869 backlight (max 4095)."]
-configuration = ["UEFI Simple FrameBuffer 3392x2400x32 at 0xfc800000; XNU vc-text=1 then WindowServer handoff."]
+configuration = ["UEFI Simple FrameBuffer 3392x2400x32 (rowBytes 13568) at 0xfc800000; XNU vc-text=1 then WindowServer handoff."]
 procedure = ["Phase 2 GOP console -> Phase 6 WindowServer / loginwindow / Finder."]
-findings = ["2026-12-01: Confirmed dual-DSI 1696x2 = 3392 by 2400, 120 Hz timing@0, cont_splash_region 0xfc800000/0x2b00000, KTZ8869 backlight."]
+findings = ["2026-12-01: Verified live UEFI SimpleFbDxe + DarwinBoot video handoff at 0xFC800000 (3392x2400, stride 13568, 32 bpp); dual-DSI panel and KTZ8869 backlight mapped from live.dts."]
 completion = ["A known frame appears with correct geometry and colors, then WindowServer and backlight controls work."]
-limits = ["Scanout and KTZ8869 I2C backlight adaptation pending Phase 6."]
-next_action = ["Verify 3392x2400 GOP scanout in Phase 2 UEFI menu."]
+limits = ["XNU console/WindowServer scanout and KTZ8869 I2C backlight adaptation pending Phase 5-6."]
+next_action = ["Verify XNU vc-text=1 framebuffer output in phase2_prelinked_full_boot.img."]
 evidence = []
 
 [[area]]
@@ -101,13 +108,13 @@ id = "input"
 status = "planned"
 components = []
 paths = ["package/*Touch*", "package/*Button*", "package/*Hid*"]
-inputs = ["Touch IC novatek,nf_nt36536 on 1a80000.spi (qupv3_4_geni_se@1ac0000) + touchpanel_pen; gpio-keys + pmk8850 pon_hlos@1300 (pwrkey/resin); pogo_wakeup."]
+inputs = ["Touch IC novatek,nf_nt36536 on 1a80000.spi (qupv3_4_geni_se@1ac0000, SPI IRQ 856) + touchpanel_pen; gpio-keys + pmk8850 pon_hlos@1300 (pwrkey/resin); pogo_wakeup."]
 configuration = ["Pending Phase 6 HID/SPI touch and button drivers."]
 procedure = ["Phase 2 UEFI keys -> Phase 6 Novatek NT36536 SPI + USB/pogo keyboard."]
 findings = ["2026-12-01: Identified touch IC as novatek,nf_nt36536 on SPI 0x1a80000 (close family to NT36532)."]
 completion = ["Touches map to the 3392x2400 display, buttons work, and keyboard/mouse input operates macOS desktop."]
 limits = ["Pending Phase 6."]
-next_action = ["Verify volume/power key navigation in Phase 2 UEFI menu."]
+next_action = ["Port Novatek NT36536 SPI HID driver after Phase 5 launchd."]
 evidence = []
 
 [[area]]
@@ -154,44 +161,48 @@ evidence = []
 
 [[area]]
 id = "power"
-status = "planned"
+status = "implemented"
 components = []
 paths = ["package/*Power*", "package/*Watchdog*"]
-inputs = ["qcom,wdt@17600000 (bark 11000ms, pet 9360ms), pmk8850 SPMI arbiter@c400000, PSCI 1.0."]
-configuration = ["Pending Phase 3 watchdog handover and Phase 7 battery/PM."]
-procedure = ["Phase 3 UEFI/XNU watchdog timed-return loop -> Phase 7 battery/cpufreq."]
-findings = ["2026-12-01: Confirmed qcom,wdt@17600000 and pmk8850 SPMI addresses."]
-completion = ["Watchdog handover and timed bootloader return work reliably; battery/thermal telemetry accurate."]
-limits = ["Pending Phase 3 and Phase 7."]
-next_action = ["Wire watchdog timed return in Phase 3."]
-evidence = []
+inputs = ["PSCI 1.0 SYSTEM_RESET (0x84000009), qcom,wdt@17600000, TCSR_BOOT_MISC_DETECT 0x01FD9000, pmk8850 SPMI arbiter@c400000."]
+configuration = ["PSCI SYSTEM_RESET (0x84000009) wired in LowExceptionVectorBase, opd2513_ufs_flush_panic, and opd2513-early-reset=1; Gunyah HW WDT explicitly disabled (OPD2513_ENABLE_GUNYAH_WDT=0)."]
+procedure = ["Use PSCI 0x84000009 for unmanned automatic return to Android _b; defer battery/cpufreq PM to Phase 7."]
+findings = ["2026-12-01: Live test proved Gunyah SMC WDT ticks and bites, but OnePlus XBL routes any HW WDT bite to Qualcomm 900E even with TCSR_BOOT_MISC_DETECT == 0; PSCI SYSTEM_RESET (0x84000009) reliably reboots straight back to Android _b."]
+completion = ["PSCI auto-reset returns cleanly to Android without entering 900E; Phase 7 battery/thermal telemetry accurate."]
+limits = ["Battery/thermal/cpufreq PM deferred to Phase 7."]
+next_action = ["Verify prelinked MH_FILESET PSCI auto-return loop, then add battery/PM in Phase 7."]
+evidence = [
+  { kind = "source", reference = "patches/xnu-12377/iceland-board-ufs-pac.patch", result = "Wired PSCI 0x84000009 in LowExceptionVectorBase, panic flush, and early-reset path instead of Gunyah WDT bite." },
+]
 
 [[area]]
 id = "packaging"
 status = "implemented"
 components = ["XnuPrelink", "SoftwareAES", "AppleKeyStoreState"]
 paths = ["patches/**"]
-inputs = ["Upstream macos-27.3-26C5035r profile (Mac17,11 / k114cap), bootimg v4 (page_size 4096, max-download-size 768 MiB), embedded OPD2513P FAT32 volume."]
-configuration = ["board.toml [payload], [payload.adt], [payload.runtime]; Linux cross-compile arm64e + pure-Go blacktop/ipsw AEA decryption."]
-procedure = ["./unixnu build kernel --out /home/hai/unixnu-out && build_hw_wdt_boot_imgs.py"]
-findings = ["2026-12-01: Built 24 MiB native arm64e XNU and 136 MiB full prelinked MH_FILESET kernel.macho (sha256 da61a7ec...) on WSL2 Linux with zero unresolved symbols; packed both 20s HW-WDT Android v4 boot images; extracted and decrypted IPSW OS/SystemOS/App DMGs on Linux."]
+inputs = ["Upstream macos-27.3-26C5035r profile (Mac17,11 / k114cap), bootimg v4 (page_size 4096, max-download-size 768 MiB), embedded OPD2513P FAT32 volume, APFS data.dbr (UUID 0D5A03BA-A045-4978-B6C0-F38FEBD8EC96)."]
+configuration = ["board.toml [payload], [payload.adt], [payload.runtime]; Linux cross-compile arm64e + pure-Go blacktop/ipsw AEA decryption; macOS-26 generated data.dbr."]
+procedure = ["./unixnu build kernel --out /home/hai/unixnu-out && build prelinked MH_FILESET boot.img"]
+findings = ["2026-12-01: Built 136 MiB full prelinked MH_FILESET kernel.macho (sha256 490a25fb...) on WSL2 Linux with zero unresolved symbols; decrypted all IPSW DMGs (OS 13.8 GiB, SystemOS 2.78 GiB, App 52 MiB) with 100% SHA-256 match; generated and verified 22.42 MiB data.dbr (UUID 0D5A03BA-A045-4978-B6C0-F38FEBD8EC96) via macos-26 runner."]
 completion = ["Kernel and prelink succeed, payload contains all declared inputs, and boot image matches bootloader format."]
-limits = ["APFS Data seed (runtime/data.dbr) requires macOS hdiutil/ditto (helper scripts probes/macos-phase4-helper.sh and probes/github-macos26-seed.yml ready)."]
-next_action = ["Generate runtime/data.dbr via macOS or GitHub macos-26 runner, then build userdata-root.img."]
+limits = ["userdata-root.img build and flashing pending Phase 3 XNU loop and owner partition approval."]
+next_action = ["Build userdata-root.img in Phase 5 after XNU EL1 PAC and UFS loop pass."]
 evidence = [
-  { kind = "source", reference = "configs/iceland_macos_defconfig", result = "Built 24 MiB native arm64e XNU and 136 MiB prelinked MH_FILESET kernel.macho (sha256 da61a7ec...) on WSL2 Linux with zero unresolved symbols." },
+  { kind = "source", reference = "configs/iceland_macos_defconfig", result = "Bound APFS Data seed UUID 0D5A03BA-A045-4978-B6C0-F38FEBD8EC96 and built 136 MiB prelinked MH_FILESET kernel.macho (sha256 490a25fb...)." },
 ]
 
 [[area]]
 id = "diagnostics"
-status = "planned"
+status = "implemented"
 components = []
 paths = ["unixnu.lock", "package/Boot*"]
-inputs = ["Phase 0 host probes (pac_el0_probe, phase0_collect.py), Phase 2 AdvancedLogDxe QR exporter, Phase 3 UFS persistent log loop."]
-configuration = ["board.toml [payload] tools = true; Phase 3 dedicated UFS log region."]
-procedure = ["Phase 0 probes archived in ../../evidence/phase0/; Phase 3 automated fastboot -> watchdog -> UFS log decode loop."]
-findings = ["2026-12-01: Archived Phase 0 baseline, SHA-256 backups, fastboot getvar, and 8-core EL0 PAC JSON report."]
+inputs = ["Phase 0 host probes (pac_el0_probe, phase0_collect.py), Phase 2 AdvancedLogDxe + UEFI_DRIVER logging, Phase 3 rawdump UFS persistent log loop (LBA 49736..51783)."]
+configuration = ["board.toml [payload] tools = true; OPD2513LOG01 header in rawdump first 8 MiB; PSCI auto-return to Android _b for ADB dd pull."]
+procedure = ["probes/ufs_log_loop.py loop <boot.img> --rounds 2 -> automatic fastboot boot, UFS log flush, PSCI return to Android _b, ADB dd pull and decode."]
+findings = ["2026-12-01: Archived Phase 0 baseline, 8-core EL0 PAC JSON, 2-round unmanned UEFI UFS logs, 650-line DARWINBOOT log, and Stage 3 4K MMU-ON + PSCI auto-reset boot log."]
 completion = ["Each claimed milestone has a reproducible command, matching revision, and archived evidence."]
-limits = ["UFS persistent log loop pending Phase 3."]
-next_action = ["Enable AdvancedLogDxe QR export in Phase 2 UEFI build."]
-evidence = []
+limits = ["XNU-side 2-round unmanned EL1 PAC + rawdump log loop pending next hardware reboot."]
+next_action = ["Run 2 unmanned rounds of phase2_prelinked_el1_pac_boot.img and upgrade verified areas to device-verified."]
+evidence = [
+  { kind = "source", reference = "patches/xnu-12377/iceland-board-ufs-pac.patch", result = "Implemented OPD2513LOG01 XNU rawdump writer, panic dump, and PSCI auto-reset loop." },
+]
