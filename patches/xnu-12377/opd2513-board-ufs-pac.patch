@@ -1,0 +1,713 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -785,6 +785,11 @@
+ 	boot_progress_stage("original PMGR nub returned");
+ #endif
+ 
++	{
++		extern void opd2513_bsd_checkpoint(void);
++		opd2513_bsd_checkpoint();
++	}
++
+ 	/*
+ 	 * Initialize the calendar.
+ 	 */
+diff --git a/osfmk/console/serial_console.c b/osfmk/console/serial_console.c
+--- a/osfmk/console/serial_console.c
++++ b/osfmk/console/serial_console.c
+@@ -256,6 +256,8 @@
+ static inline void
+ _cnputc(char c, bool poll)
+ {
++	extern void opd2513_log_putc(char);
++	opd2513_log_putc(c);
+ 	if (boot_progress_active()) { boot_progress_putc(c); return; }
+ 	bool in_debugger = (kernel_debugger_entry_count > 0);
+ 	const uint32_t idx = get_cons_ops_index();
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -895,7 +895,14 @@
+ 		PE_update_panicheader_nestedpanic();
+ 		paniclog_flush();
+ 
+-		if (!panicDebugging) {
++		{
++		extern void opd2513_ufs_flush_panic(const char *panic_str, const char *panic_buf, size_t panic_len);
++		size_t plen = (debug_buf_base && debug_buf_ptr && debug_buf_ptr > debug_buf_base)
++		    ? (size_t)(debug_buf_ptr - debug_buf_base) : 0;
++		opd2513_ufs_flush_panic(debugger_panic_str, debug_buf_base, plen);
++	}
++
++	if (!panicDebugging) {
+ 			// note that this will also send kPEPanicEnd
+ 			kdp_machine_reboot_type(kPEPanicRestartCPU, panic_options_mask);
+ 		}
+@@ -1685,6 +1692,13 @@
+ 			panic_debugger_log("\n");
+ 		}
+ 
++		{
++			extern void opd2513_ufs_flush_panic(const char *panic_str, const char *panic_buf, size_t panic_len);
++			size_t plen = (debug_buf_base && debug_buf_ptr && debug_buf_ptr > debug_buf_base)
++			    ? (size_t)(debug_buf_ptr - debug_buf_base) : 0;
++			opd2513_ufs_flush_panic(debugger_panic_str, debug_buf_base, plen);
++		}
++
+ 		/* If panic debugging is configured and we're on a dev fused device, spin for astris to connect */
+ 		panic_spin_shmcon();
+ 	}
+diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
+--- a/pexpert/arm/pe_kprintf.c
++++ b/pexpert/arm/pe_kprintf.c
+@@ -185,3 +185,649 @@
+ {
+ 	return uart_getc();
+ }
++
++/* =========================================================================
++ * OnePlus Pad 3 Pro (OPD2513 / SM8850P) XNU Early UFS 4.1 Persistent Logger,
++ * EL1 5-Key PAC Verifier, Panic Dumper & PSCI Auto-Return.
++ *
++ * Hardware constants verified from Phase 0 live capture & Phase 3 UEFI UFS:
++ *   - UFSHCI 4.0: 0x01D84000 (size 0x3000), Legacy Doorbell (MCQ=0), SMMU untouched
++ *   - LUN 0 (sda): XBSTOR / XBUSC1B2AA9TF3, 124444672 x 4096 B
++ *   - Owner-approved bounded log region: GPT[11] "rawdump" first 8 MiB
++ *       LBA 49736 .. 51783 inclusive (2048 sectors x 4096 B)
++ *   - PSCI 1.0 SMC SYSTEM_RESET: 0x84000009
++ * ========================================================================= */
++#include <string.h>
++extern int snprintf(char *str, size_t size, const char *fmt, ...);
++extern size_t strlcpy(char *dst, const char *src, size_t siz);
++
++extern vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
++extern uint64_t kvtophys(vm_offset_t va);
++
++/* Weak-symbol hooks referenced by ArmCpu and macOS exit-trace */
++void (*arm64_platform_sleep_hook)(boolean_t boot_cpu) = NULL;
++const unsigned int unixnu_kernel_stack_shift = 14;
++#if !defined(XNU_OWNER_ROOT_AUDIT) || !XNU_OWNER_ROOT_AUDIT
++volatile int native_owner_root_accepted = 0;
++int native_owner_root_mount_device = -1;
++#endif
++
++#define OPD_UFSHC_PHYS       0x01D84000UL
++#define OPD_UFSHC_SIZE       0x3000UL
++#define OPD_REG_CAP          0x00
++#define OPD_REG_VER          0x08
++#define OPD_REG_IS           0x20
++#define OPD_REG_HCS          0x30
++#define OPD_REG_HCE          0x34
++#define OPD_REG_UTRLBA       0x50
++#define OPD_REG_UTRLBAU      0x54
++#define OPD_REG_UTRLDBR      0x58
++#define OPD_REG_UTRLRSR      0x60
++#define OPD_REG_UICCMD       0x90
++#define OPD_REG_UCMDARG1     0x94
++#define OPD_REG_UCMDARG2     0x98
++#define OPD_REG_UCMDARG3     0x9C
++#define OPD_REG_MEM_CFG      0x300
++
++#define OPD_HCS_DP           (1U << 0)
++#define OPD_HCS_UCRDY        (1U << 3)
++#define OPD_IS_UTRCS         (1U << 0)
++#define OPD_IS_UHXS          (1U << 5)
++#define OPD_IS_UHES          (1U << 6)
++#define OPD_IS_UCCS          (1U << 10)
++#define OPD_UIC_HIBER_EXIT   0x18U
++#define OPD_WLUN_UFS_DEVICE  0xD0U
++
++#define OPD_SECTOR_SIZE      4096U
++#define OPD_LOG_FIRST_LBA    49736ULL
++#define OPD_LOG_MAX_SECTORS  2048ULL
++#define OPD_RAWDUMP_LAST_LBA 115271ULL
++#define OPD_MAX_XFER_SECS    16U
++#define OPD_RING_SIZE        (256U * 1024U)
++
++struct __attribute__((packed)) opd2513_log_header {
++	char     magic[16];
++	uint32_t version;
++	uint32_t stage;
++	uint32_t status_code;
++	uint32_t flags;
++	uint64_t boot_seq;
++	uint64_t log_bytes;
++	uint64_t panic_bytes;
++	uint64_t first_lba;
++	uint64_t max_sectors;
++	char     tag[64];
++	char     ufs_info[128];
++	char     checkpoints[OPD_SECTOR_SIZE - 264];
++};
++
++static char opd_ring[OPD_RING_SIZE];
++static volatile uint32_t opd_ring_len = 0;
++static char opd_checkpoints[OPD_SECTOR_SIZE - 264];
++static uint32_t opd_cp_len = 0;
++static char opd_ufs_info[128];
++static vm_offset_t opd_ufshc = 0;
++static bool opd_gpt_verified = false;
++static bool opd_pac_ok = false;
++static bool opd_in_panic_flush = false;
++
++static uint8_t opd_utrl_buf[4096] __attribute__((aligned(4096)));
++static uint8_t opd_ucd_buf[4096] __attribute__((aligned(4096)));
++static uint8_t opd_dma_buf[OPD_MAX_XFER_SECS * OPD_SECTOR_SIZE] __attribute__((aligned(4096)));
++static uint8_t opd_sec_buf[OPD_SECTOR_SIZE] __attribute__((aligned(4096)));
++
++void
++opd2513_log_putc(char c)
++{
++	uint32_t idx = __atomic_fetch_add(&opd_ring_len, 1, __ATOMIC_RELAXED);
++	if (idx < OPD_RING_SIZE) {
++		opd_ring[idx] = c;
++	}
++}
++
++static void
++opd_log_str(const char *s)
++{
++	if (!s) {
++		return;
++	}
++	while (*s) {
++		opd2513_log_putc(*s++);
++	}
++}
++
++static void
++opd_cp_append(const char *s)
++{
++	if (!s) {
++		return;
++	}
++	while (*s && opd_cp_len + 1 < sizeof(opd_checkpoints)) {
++		opd_checkpoints[opd_cp_len++] = *s++;
++	}
++	opd_checkpoints[opd_cp_len] = '\0';
++}
++
++void
++native_exit_trace(int pid, const char *name, int status)
++{
++	char line[128];
++	snprintf(line, sizeof(line), "[opd2513] exit pid=%d name=%s status=%d\n",
++	    pid, name ? name : "?", status);
++	opd_log_str(line);
++}
++
++static inline uint32_t
++opd_rd(uint32_t off)
++{
++	return *(volatile uint32_t *)(opd_ufshc + off);
++}
++
++static inline void
++opd_wr(uint32_t off, uint32_t val)
++{
++	*(volatile uint32_t *)(opd_ufshc + off) = val;
++	__asm__ volatile("dmb sy" ::: "memory");
++}
++
++static inline void
++opd_cache_civac(const void *addr, size_t len)
++{
++	uintptr_t p = (uintptr_t)addr & ~(uintptr_t)63;
++	uintptr_t end = (uintptr_t)addr + len;
++	for (; p < end; p += 64) {
++		__asm__ volatile("dc civac, %0" :: "r"(p) : "memory");
++	}
++	__asm__ volatile("dsb sy" ::: "memory");
++}
++
++static void
++opd_udelay(uint64_t us)
++{
++	uint64_t frq, start, now, ticks;
++	__asm__ volatile("mrs %0, cntfrq_el0" : "=r"(frq));
++	if (frq == 0) {
++		frq = 19200000ULL;
++	}
++	ticks = (frq * us) / 1000000ULL;
++	__asm__ volatile("mrs %0, cntpct_el0" : "=r"(start));
++	do {
++		__asm__ volatile("mrs %0, cntpct_el0" : "=r"(now));
++	} while ((now - start) < ticks);
++}
++
++static void
++opd_wdt_ping(void)
++{
++	__asm__ volatile(
++	    "mov x0, %0\n"
++	    "mov x1, xzr\n"
++	    "mov x2, xzr\n"
++	    "mov x3, xzr\n"
++	    "smc #0\n"
++	    :: "r"((uint64_t)0x86000007ULL)
++	    : "x0", "x1", "x2", "x3", "memory");
++}
++
++static void
++opd_psci_reset(void)
++{
++	__asm__ volatile(
++	    "mov x0, %0\n"
++	    "mov x1, xzr\n"
++	    "mov x2, xzr\n"
++	    "mov x3, xzr\n"
++	    "smc #0\n"
++	    :: "r"((uint64_t)0x84000009ULL)
++	    : "x0", "x1", "x2", "x3", "memory");
++}
++
++static uint32_t
++opd_be32(const uint8_t *p)
++{
++	return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
++}
++
++static uint64_t
++opd_be64(const uint8_t *p)
++{
++	return ((uint64_t)opd_be32(p) << 32) | (uint64_t)opd_be32(p + 4);
++}
++
++static void
++opd_put_be32(uint8_t *p, uint32_t v)
++{
++	p[0] = (uint8_t)(v >> 24);
++	p[1] = (uint8_t)(v >> 16);
++	p[2] = (uint8_t)(v >> 8);
++	p[3] = (uint8_t)(v & 0xFF);
++}
++
++static void
++opd_ufs_hiber_exit(void)
++{
++	if (!(opd_rd(OPD_REG_HCS) & OPD_HCS_UCRDY)) {
++		return;
++	}
++	opd_wr(OPD_REG_IS, OPD_IS_UCCS | OPD_IS_UHXS);
++	opd_wr(OPD_REG_UCMDARG1, 0);
++	opd_wr(OPD_REG_UCMDARG2, 0);
++	opd_wr(OPD_REG_UCMDARG3, 0);
++	opd_wr(OPD_REG_UICCMD, OPD_UIC_HIBER_EXIT);
++	for (unsigned i = 0; i < 2000; i++) {
++		if (opd_rd(OPD_REG_IS) & OPD_IS_UCCS) {
++			opd_wr(OPD_REG_IS, OPD_IS_UCCS | OPD_IS_UHXS);
++			break;
++		}
++		opd_udelay(100);
++	}
++}
++
++static int
++opd_ufs_scsi(uint8_t lun, const uint8_t *cdb, size_t cdb_len, uint32_t dir, void *data, uint32_t data_len)
++{
++	if (dir == 1) {
++		if (!opd_gpt_verified || lun != 0 || cdb_len < 10 || cdb[0] != 0x2A) {
++			return -1;
++		}
++		uint32_t wlba = opd_be32(cdb + 2);
++		uint16_t wcnt = (uint16_t)(((uint16_t)cdb[7] << 8) | cdb[8]);
++		if (wcnt == 0 || (uint64_t)wlba < OPD_LOG_FIRST_LBA ||
++		    (uint64_t)wlba + (uint64_t)wcnt > OPD_LOG_FIRST_LBA + OPD_LOG_MAX_SECTORS ||
++		    data_len != (uint32_t)wcnt * OPD_SECTOR_SIZE) {
++			return -2;
++		}
++	}
++	if (opd_rd(OPD_REG_UTRLDBR) & 1U) {
++		return -3;
++	}
++
++	uint32_t *utrd = (uint32_t *)opd_utrl_buf;
++	uint8_t *ucd = opd_ucd_buf;
++	bzero(utrd, 32);
++	bzero(ucd, 4096);
++
++	ucd[0] = 0x01;
++	ucd[1] = (dir == 2) ? 0x40 : ((dir == 1) ? 0x20 : 0x00);
++	ucd[2] = lun;
++	opd_put_be32(ucd + 12, data_len);
++	bcopy(cdb, ucd + 16, cdb_len);
++
++	uint32_t prdt_cnt = 0;
++	if (data && data_len > 0) {
++		uint32_t *prdt = (uint32_t *)(ucd + 1024);
++		uint32_t rem = data_len, off = 0;
++		while (rem > 0 && prdt_cnt < 64U) {
++			uint32_t chunk = rem > OPD_SECTOR_SIZE ? OPD_SECTOR_SIZE : rem;
++			uint64_t pa = kvtophys((vm_offset_t)((uintptr_t)data + off));
++			if (pa == 0) {
++				return -4;
++			}
++			prdt[prdt_cnt * 4 + 0] = (uint32_t)(pa & 0xFFFFFFFFULL);
++			prdt[prdt_cnt * 4 + 1] = (uint32_t)(pa >> 32);
++			prdt[prdt_cnt * 4 + 2] = 0;
++			prdt[prdt_cnt * 4 + 3] = chunk - 1U;
++			rem -= chunk;
++			off += chunk;
++			prdt_cnt++;
++		}
++		opd_cache_civac(data, data_len);
++	}
++
++	uint64_t ucd_pa = kvtophys((vm_offset_t)ucd);
++	if (ucd_pa == 0) {
++		return -5;
++	}
++	utrd[0] = (1U << 28) | (dir << 25) | (1U << 24);
++	utrd[2] = 0x0FU;
++	utrd[4] = (uint32_t)(ucd_pa & 0xFFFFFFFFULL);
++	utrd[5] = (uint32_t)(ucd_pa >> 32);
++	utrd[6] = ((512U / 4U) << 16) | (512U / 4U);
++	utrd[7] = ((1024U / 4U) << 16) | (prdt_cnt & 0xFFFFU);
++
++	opd_cache_civac(ucd, 4096);
++	opd_cache_civac(utrd, 64);
++
++	opd_wr(OPD_REG_IS, OPD_IS_UTRCS);
++	opd_wr(OPD_REG_UTRLDBR, 1U);
++	for (unsigned t = 0; t < 40000; t++) {
++		if (!(opd_rd(OPD_REG_UTRLDBR) & 1U)) {
++			break;
++		}
++		opd_udelay(50);
++	}
++	if (opd_rd(OPD_REG_UTRLDBR) & 1U) {
++		return -6;
++	}
++	opd_wr(OPD_REG_IS, OPD_IS_UTRCS);
++	opd_cache_civac(utrd, 64);
++	opd_cache_civac(ucd + 512, 512);
++	if (dir == 2 && data && data_len > 0) {
++		opd_cache_civac(data, data_len);
++	}
++
++	uint8_t ocs = (uint8_t)(utrd[2] & 0xFFU);
++	uint8_t resp = ucd[512 + 6];
++	uint8_t scsi = ucd[512 + 7];
++	if (ocs != 0 || resp != 0 || scsi != 0) {
++		return -((int)((ocs << 16) | (resp << 8) | scsi) | 0x1000000);
++	}
++	return 0;
++}
++
++static int
++opd_ufs_read10(uint64_t lba, uint32_t cnt, void *dst)
++{
++	uint8_t cdb[10] = {0};
++	cdb[0] = 0x28;
++	opd_put_be32(cdb + 2, (uint32_t)lba);
++	cdb[7] = (uint8_t)(cnt >> 8);
++	cdb[8] = (uint8_t)(cnt & 0xFF);
++	int r = opd_ufs_scsi(0, cdb, 10, 2, opd_dma_buf, cnt * OPD_SECTOR_SIZE);
++	if (r == 0) {
++		bcopy(opd_dma_buf, dst, cnt * OPD_SECTOR_SIZE);
++	}
++	return r;
++}
++
++static int
++opd_ufs_write10_bounded(uint64_t lba, uint32_t cnt, const void *src)
++{
++	if (!opd_gpt_verified || cnt == 0 || cnt > OPD_MAX_XFER_SECS ||
++	    lba < OPD_LOG_FIRST_LBA || lba + cnt > OPD_LOG_FIRST_LBA + OPD_LOG_MAX_SECTORS) {
++		return -1;
++	}
++	if (src != opd_dma_buf) {
++		bcopy(src, opd_dma_buf, cnt * OPD_SECTOR_SIZE);
++	}
++	uint8_t cdb[10] = {0};
++	cdb[0] = 0x2A;
++	cdb[1] = 0x08; /* FUA */
++	opd_put_be32(cdb + 2, (uint32_t)lba);
++	cdb[7] = (uint8_t)(cnt >> 8);
++	cdb[8] = (uint8_t)(cnt & 0xFF);
++	return opd_ufs_scsi(0, cdb, 10, 1, opd_dma_buf, cnt * OPD_SECTOR_SIZE);
++}
++
++static bool
++opd_utf16_eq(const uint16_t *u16, const char *asc)
++{
++	for (size_t i = 0; asc[i] != '\0'; i++) {
++		if (u16[i] != (uint16_t)(uint8_t)asc[i]) {
++			return false;
++		}
++	}
++	return true;
++}
++
++__attribute__((noinline))
++static void
++opd_el1_pac_probe(void)
++{
++	uint64_t cur_el = 0, midr = 0, mpidr = 0, isar1 = 0, isar2 = 0, tcr = 0, sctlr = 0;
++	uint64_t key_mismatches = 0;
++	uint64_t orig_ptr = 0x0000123456789ABCULL;
++	uint64_t signed_ptr = 0, authed_ptr = 0;
++
++	boolean_t intr = ml_set_interrupts_enabled(FALSE);
++	__asm__ volatile(
++	    "mrs %0, CurrentEL\n"
++	    "mrs %1, MIDR_EL1\n"
++	    "mrs %2, MPIDR_EL1\n"
++	    "mrs %3, ID_AA64ISAR1_EL1\n"
++	    "mrs %4, ID_AA64ISAR2_EL1\n"
++	    "mrs %5, TCR_EL1\n"
++	    "mrs %6, SCTLR_EL1\n"
++	    : "=r"(cur_el), "=r"(midr), "=r"(mpidr), "=r"(isar1), "=r"(isar2), "=r"(tcr), "=r"(sctlr));
++
++	/* Test EL1 read/write/restore of all 5 PAC key pairs without touching LR or live state */
++#define TEST_PAC_KEY_PAIR(lo_reg, hi_reg, pat_lo, pat_hi) do { \
++	uint64_t _sl, _sh, _rl, _rh; \
++	__asm__ volatile( \
++	    "mrs %0, " lo_reg "\n" \
++	    "mrs %1, " hi_reg "\n" \
++	    "msr " lo_reg ", %4\n" \
++	    "msr " hi_reg ", %5\n" \
++	    "isb\n" \
++	    "mrs %2, " lo_reg "\n" \
++	    "mrs %3, " hi_reg "\n" \
++	    "msr " lo_reg ", %0\n" \
++	    "msr " hi_reg ", %1\n" \
++	    "isb\n" \
++	    : "=&r"(_sl), "=&r"(_sh), "=&r"(_rl), "=&r"(_rh) \
++	    : "r"((uint64_t)(pat_lo)), "r"((uint64_t)(pat_hi)) \
++	    : "memory"); \
++	if (_rl != (uint64_t)(pat_lo) || _rh != (uint64_t)(pat_hi)) key_mismatches++; \
++} while (0)
++
++	TEST_PAC_KEY_PAIR("APIAKeyLo_EL1", "APIAKeyHi_EL1", 0x1122334455667788ULL, 0x8877665544332211ULL);
++	TEST_PAC_KEY_PAIR("APIBKeyLo_EL1", "APIBKeyHi_EL1", 0x2233445566778899ULL, 0x9988776655443322ULL);
++	TEST_PAC_KEY_PAIR("APDAKeyLo_EL1", "APDAKeyHi_EL1", 0x33445566778899AAULL, 0xAA99887766554433ULL);
++	TEST_PAC_KEY_PAIR("APDBKeyLo_EL1", "APDBKeyHi_EL1", 0x445566778899AABBULL, 0xBBAA998877665544ULL);
++	TEST_PAC_KEY_PAIR("APGAKeyLo_EL1", "APGAKeyHi_EL1", 0x5566778899AABBCCULL, 0xCCBBAA9988776655ULL);
++#undef TEST_PAC_KEY_PAIR
++
++	/* Verify live EL1 PACIA / AUTIA round-trip with kernel's restored active key */
++	signed_ptr = orig_ptr;
++	__asm__ volatile(
++	    "pacia %0, sp\n"
++	    "mov %1, %0\n"
++	    "autia %1, sp\n"
++	    : "+r"(signed_ptr), "=r"(authed_ptr)
++	    :: "memory");
++
++	ml_set_interrupts_enabled(intr);
++
++	bool pacia_ok = (signed_ptr != orig_ptr) && (authed_ptr == orig_ptr);
++	uint32_t tg1 = (uint32_t)((tcr >> 30) & 3U); /* 2 = 4KB */
++	uint32_t tg0 = (uint32_t)((tcr >> 14) & 3U); /* 0 = 4KB */
++	opd_pac_ok = (key_mismatches == 0) && pacia_ok && ((cur_el >> 2) == 1);
++
++	char line[384];
++	snprintf(line, sizeof(line),
++	    "el1_pac_ok=%d\ncurrent_el=%u\nmidr=0x%llx\nmpidr=0x%llx\nisar1=0x%llx\nisar2=0x%llx\ntcr_el1=0x%llx\nsctlr_el1=0x%llx\ntg0_4k=%d\ntg1_4k=%d\nkey5_rw_mismatches=%llu\npacia_roundtrip_ok=%d\n",
++	    opd_pac_ok ? 1 : 0, (unsigned)((cur_el >> 2) & 3U), midr, mpidr, isar1, isar2,
++	    tcr, sctlr, tg0 == 0 ? 1 : 0, tg1 == 2 ? 1 : 0, key_mismatches, pacia_ok ? 1 : 0);
++	opd_cp_append(line);
++	opd_log_str("[opd2513] EL1 5-key PAC probe:\n");
++	opd_log_str(line);
++}
++
++static bool
++opd_ufs_flush(uint32_t stage, uint32_t flags, const char *tag, const char *panic_buf, size_t panic_len)
++{
++	if (opd_ufshc == 0) {
++		return false;
++	}
++	uint32_t cap = opd_rd(OPD_REG_CAP);
++	uint32_t ver = opd_rd(OPD_REG_VER);
++	uint32_t hcs = opd_rd(OPD_REG_HCS);
++	uint32_t hce = opd_rd(OPD_REG_HCE);
++	uint32_t mcq = (ver >= 0x400U) ? opd_rd(OPD_REG_MEM_CFG) : 0U;
++	if (!(hce & 1U) || !(hcs & OPD_HCS_DP) || (mcq & 1U)) {
++		return false;
++	}
++
++	uint64_t saved_utrlba = ((uint64_t)opd_rd(OPD_REG_UTRLBAU) << 32) | opd_rd(OPD_REG_UTRLBA);
++	uint32_t saved_rsr = opd_rd(OPD_REG_UTRLRSR);
++	uint64_t utrl_pa = kvtophys((vm_offset_t)opd_utrl_buf);
++	if (utrl_pa == 0) {
++		return false;
++	}
++
++	if (saved_rsr & 1U) {
++		opd_wr(OPD_REG_UTRLRSR, 0);
++		for (unsigned t = 0; t < 1000 && (opd_rd(OPD_REG_UTRLRSR) & 1U); t++) {
++			opd_udelay(10);
++		}
++	}
++	opd_wr(OPD_REG_UTRLBA, (uint32_t)(utrl_pa & 0xFFFFFFFFULL));
++	opd_wr(OPD_REG_UTRLBAU, (uint32_t)(utrl_pa >> 32));
++	opd_wr(OPD_REG_UTRLRSR, 1U);
++	opd_udelay(500);
++
++	/* Wake link if needed + TEST UNIT READY */
++	uint8_t tur[6] = {0};
++	int st = opd_ufs_scsi(0, tur, 6, 0, NULL, 0);
++	if (st != 0) {
++		opd_ufs_hiber_exit();
++		opd_udelay(2000);
++		uint8_t ssu[6] = {0x1B, 0, 0, 0, 0x10, 0};
++		(void)opd_ufs_scsi(OPD_WLUN_UFS_DEVICE, ssu, 6, 0, NULL, 0);
++		for (unsigned tries = 0; tries < 5; tries++) {
++			opd_udelay(10000);
++			st = opd_ufs_scsi(0, tur, 6, 0, NULL, 0);
++			if (st == 0) {
++				break;
++			}
++		}
++	}
++
++	bool ok = false;
++	if (st == 0) {
++		/* Verify GPT header (LBA 1) & Partition 11 "rawdump" (LBA 2, entry 10) */
++		if (!opd_gpt_verified) {
++			uint8_t cdb16[16] = {0};
++			cdb16[0] = 0x9E;
++			cdb16[1] = 0x10;
++			opd_put_be32(cdb16 + 10, 32);
++			uint64_t blocks = 0;
++			uint32_t blksz = 0;
++			if (opd_ufs_scsi(0, cdb16, 16, 2, opd_dma_buf, 32) == 0) {
++				blocks = opd_be64(opd_dma_buf) + 1ULL;
++				blksz = opd_be32(opd_dma_buf + 8);
++			}
++			snprintf(opd_ufs_info, sizeof(opd_ufs_info),
++			    "XNU VER=%08x CAP=%08x blk=%llu*%u pac=%d",
++			    ver, cap, blocks, blksz, opd_pac_ok ? 1 : 0);
++			if (blksz == OPD_SECTOR_SIZE && blocks > OPD_RAWDUMP_LAST_LBA &&
++			    opd_ufs_read10(1, 1, opd_sec_buf) == 0 &&
++			    bcmp(opd_sec_buf, "EFI PART", 8) == 0 &&
++			    opd_ufs_read10(2, 1, opd_sec_buf) == 0) {
++				uint8_t *ent = opd_sec_buf + (10 * 128);
++				uint64_t first = *(uint64_t *)(ent + 32);
++				uint64_t last = *(uint64_t *)(ent + 40);
++				if (first == OPD_LOG_FIRST_LBA && last == OPD_RAWDUMP_LAST_LBA &&
++				    opd_utf16_eq((const uint16_t *)(ent + 56), "rawdump")) {
++					opd_gpt_verified = true;
++				}
++			}
++		}
++
++		if (opd_gpt_verified) {
++			uint32_t rlen = opd_ring_len;
++			if (rlen > OPD_RING_SIZE) {
++				rlen = OPD_RING_SIZE;
++			}
++			size_t pbytes = (panic_buf && panic_len > 0) ? panic_len : 0;
++			if (pbytes > 65536) {
++				pbytes = 65536;
++			}
++			size_t total_bytes = (size_t)rlen + pbytes;
++			uint64_t cur_lba = OPD_LOG_FIRST_LBA + 1ULL;
++			size_t off = 0;
++			bool body_ok = true;
++			while (off < total_bytes) {
++				size_t take = total_bytes - off;
++				if (take > OPD_MAX_XFER_SECS * OPD_SECTOR_SIZE) {
++					take = OPD_MAX_XFER_SECS * OPD_SECTOR_SIZE;
++				}
++				uint32_t secs = (uint32_t)((take + OPD_SECTOR_SIZE - 1U) / OPD_SECTOR_SIZE);
++				if (cur_lba + secs > OPD_LOG_FIRST_LBA + OPD_LOG_MAX_SECTORS) {
++					break;
++				}
++				bzero(opd_dma_buf, secs * OPD_SECTOR_SIZE);
++				for (size_t k = 0; k < take; k++) {
++					size_t pos = off + k;
++					opd_dma_buf[k] = (pos < rlen)
++					    ? (uint8_t)opd_ring[pos]
++					    : (uint8_t)panic_buf[pos - rlen];
++				}
++				if (opd_ufs_write10_bounded(cur_lba, secs, opd_dma_buf) != 0) {
++					body_ok = false;
++					break;
++				}
++				cur_lba += secs;
++				off += take;
++			}
++			if (body_ok) {
++				struct opd2513_log_header *hdr = (struct opd2513_log_header *)opd_sec_buf;
++				bzero(hdr, sizeof(*hdr));
++				bcopy("OPD2513LOG01\0\0\0\0", hdr->magic, 16);
++				hdr->version = 1;
++				hdr->stage = stage;
++				hdr->status_code = 0;
++				hdr->flags = flags | 2U;
++				hdr->boot_seq = 1;
++				hdr->log_bytes = rlen;
++				hdr->panic_bytes = pbytes;
++				hdr->first_lba = OPD_LOG_FIRST_LBA;
++				hdr->max_sectors = OPD_LOG_MAX_SECTORS;
++				strlcpy(hdr->tag, tag ? tag : "xnu-opd2513", sizeof(hdr->tag));
++				strlcpy(hdr->ufs_info, opd_ufs_info, sizeof(hdr->ufs_info));
++				strlcpy(hdr->checkpoints, opd_checkpoints, sizeof(hdr->checkpoints));
++				if (opd_ufs_write10_bounded(OPD_LOG_FIRST_LBA, 1, hdr) == 0) {
++					uint8_t sync10[10] = {0x35};
++					(void)opd_ufs_scsi(0, sync10, 10, 0, NULL, 0);
++					ok = true;
++				}
++			}
++		}
++	}
++
++	opd_wr(OPD_REG_UTRLRSR, 0);
++	if (saved_utrlba != 0) {
++		opd_wr(OPD_REG_UTRLBA, (uint32_t)(saved_utrlba & 0xFFFFFFFFULL));
++		opd_wr(OPD_REG_UTRLBAU, (uint32_t)(saved_utrlba >> 32));
++		if (saved_rsr & 1U) {
++			opd_wr(OPD_REG_UTRLRSR, 1U);
++		}
++	}
++	return ok;
++}
++
++__startup_func
++static void
++opd2513_ufs_early_init(void)
++{
++	opd_wdt_ping();
++	opd_ufshc = ml_io_map(OPD_UFSHC_PHYS, OPD_UFSHC_SIZE);
++	opd_cp_append("stage=XNU_EARLY\n");
++	opd_el1_pac_probe();
++	(void)opd_ufs_flush(2, 0, "xnu-early-pac-v1", NULL, 0);
++}
++STARTUP(KPRINTF, STARTUP_RANK_LAST, opd2513_ufs_early_init);
++
++void
++opd2513_bsd_checkpoint(void)
++{
++	uint32_t ufs_test = 0;
++	opd_cp_append("stage=BSD_INIT\n");
++	(void)opd_ufs_flush(2, 0, "xnu-bsd-pac-v1", NULL, 0);
++	if (PE_parse_boot_argn("opd2513-ufs-test", &ufs_test, sizeof(ufs_test)) && ufs_test != 0) {
++		opd_udelay(500000);
++		opd_psci_reset();
++	}
++}
++
++void
++opd2513_ufs_flush_panic(const char *panic_str, const char *panic_buf, size_t panic_len)
++{
++	uint32_t panic_reboot = 1;
++	if (opd_in_panic_flush) {
++		return;
++	}
++	opd_in_panic_flush = true;
++	opd_cp_append("stage=PANIC\n");
++	if (panic_str) {
++		opd_log_str("\n[opd2513] PANIC: ");
++		opd_log_str(panic_str);
++		opd_log_str("\n");
++	}
++	(void)opd_ufs_flush(4, 1U, "xnu-panic-v1", panic_buf, panic_len);
++	(void)PE_parse_boot_argn("opd2513-panic-reboot", &panic_reboot, sizeof(panic_reboot));
++	if (panic_reboot != 0) {
++		opd_udelay(1000000);
++		opd_psci_reset();
++	}
++}

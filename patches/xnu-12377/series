@@ -1,1 +1,2 @@
-# OPD2513 board-specific XNU 12377 patches (none required yet for Phase 1-2 bring-up)
+# Device patch paths for OPD2513 (OnePlus Pad 3 Pro, SM8850P) on xnu-12377
+opd2513-board-ufs-pac.patch

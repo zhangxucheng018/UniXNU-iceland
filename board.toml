@@ -82,11 +82,20 @@ MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
 DEVICE_MODEL = "opd2513"
 BUILDID_STRING = "opd2513-macos"
-OPD2513_UFS_AUTOREBOOT = "1"
+OPD2513_UFS_AUTOREBOOT = "0"
+
+[adt.defaults.u32]
+sleep-disabled = 1
+vmm-present = 1
+"kern.maxvnodes" = 78848
+
+[adt.chosen.u32]
+kernel-ctrr-to-be-enabled = 0
 
 [payload]
 volume = "OPD2513ESP"
 size_mib = 200
+timeout = 1
 loader = "firmware"
 title = "UniXNU macOS (OPD2513)"
 tools = true
@@ -101,12 +110,18 @@ kernel_args = [
   "timebase-hz=24000000",
   "acm_fastsim=1",
   "apfs-boot-shim=1",
+  "opd2513-ufs-test=1",
+  "opd2513-panic-reboot=1",
 ]
 
 [payload.adt]
 # Mac17,11 identity chip_id from upstream macos-27.3-26C5035r profile
 chip_id = "6050"
 unique_chip_id = "required"
+owned_memory_size = "0x180000000"
+owned_memory_excluded_ranges = 64
+loader_inputs = true
+owned_memory_outside_ranges = 64
 
 [payload.runtime]
 tool = "scripts/build-boot-runtime.py"

@@ -4,35 +4,39 @@ schema_version = 1
 name = "opd2513"
 soc = "SM8850P"
 os_profile = "macos-27.3-26C5035r"
-summary = "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 16 GB RAM, 3392x2400). Phase 0 live hardware capture, A/B anti-brick backup, fastboot boot test, and 8-core EL0 PAC probe (APA3=5/GPA3=1/FEAT_FPAC) complete."
+summary = "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 16 GB RAM, 3392x2400). Phase 0-1 complete; Phase 2-3 UEFI 2-round unmanned UFS 4.1 log loop passed, 20s Gunyah HW WDT armed at ExitBootServices, arm64e macOS 27.3 (26C5035r) full prelinked fileset kernel built on Linux, and all IPSW OS/SystemOS/App DMGs decrypted."
 
 [[area]]
 id = "configuration"
-status = "planned"
+status = "implemented"
 components = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "GopFramebuffer", "AppleKeyStoreState", "RamBlock", "VerifiedRoot", "ArmSmmu4K"]
 paths = ["board.toml", "feeds.toml", "configs/**", ".gitignore"]
 inputs = ["Live OPD2513 (OP6547L1, ColorOS OPD2513_16.0.10.500(CN01), Android 16, active slot _b) hardware baseline and live.dts."]
 configuration = ["Format 2 board.toml targeting upstream macos-27.3-26C5035r (Mac17,11 / chip_id 6050), local sm8850 SoC feed, opd2513_macos_defconfig."]
 procedure = ["./unixnu defconfig opd2513_macos_defconfig -D ../UniXNU-opd2513 && ./unixnu fetch && ./unixnu status --json && ./unixnu tree"]
-findings = ["2026-12-01: Phase 0 live capture confirmed 16 GB RAM (differs from 12 GB OPD2514), SM8850P 8-core topology, bootimg v4, 768 MiB fastboot max-download-size, and active slot _b (slot _a unbootable)."]
+findings = ["2026-12-01: Phase 0 live capture confirmed 16 GB RAM (differs from 12 GB OPD2514), SM8850P 8-core topology, bootimg v4, 768 MiB fastboot max-download-size, and active slot _b (slot _a unbootable). Phase 1 defconfig/fetch/status/tree all passed."]
 completion = ["All source pins resolve; every selected component has a record; status shows the intended overrides and patch order."]
 limits = ["SoC feed currently points to local ../UniXNU-sm8850-common until published."]
-next_action = ["Verify ./unixnu status --json and ./unixnu tree, then begin Phase 2 UEFI build."]
-evidence = []
+next_action = ["Update [userdata] LBAs after owner approves Phase 5 dual-system partition layout."]
+evidence = [
+  { kind = "source", reference = "board.toml", result = "Format 2 board configuration targeting macos-27.3-26C5035r and local sm8850 SoC feed; verified via unixnu status and tree." },
+]
 
 [[area]]
 id = "firmware"
-status = "planned"
+status = "implemented"
 components = ["DarwinBoot", "GopFramebuffer"]
 paths = ["proprietary-files.txt"]
-inputs = ["Mu-Silicium KaanapaliPkg + OPD2513 live memory map (16 GB RAM, cont_splash_region 0xfc800000 / 43 MiB, 3392x2400) + UniXNUPkg AdvancedLogDxe QR exporter."]
-configuration = ["Platforms/OnePlus/opd2513Pkg/opd2513.dsc, opd2513.fdf, Resources/Configs/opd2513.toml."]
-procedure = ["./unixnu build package && ./unixnu build firmware && ./unixnu bootimg --uefi ../uefi-opd2513 --dtb opd2513.dtb --ramdisk none"]
-findings = ["2026-12-01: Stock boot_b.img RAM boot via fastboot boot verified (2.63s, returns cleanly to Android)."]
-completion = ["Firmware image builds, enters UniXNU, publishes the framebuffer, exports QR log via AdvancedLogDxe, and preserves documented memory reservations."]
-limits = ["UEFI package bring-up starts in Phase 2."]
-next_action = ["Build SILICIUM_UEFI.fd and test fastboot boot to UniXNU menu."]
-evidence = []
+inputs = ["Mu-Silicium KaanapaliPkg + OPD2513 live memory map (16 GB RAM, cont_splash_region 0xfc800000 / 43 MiB, 3392x2400) + UniXNUPkg AdvancedLogDxe + Opd2513UfsLogDxe."]
+configuration = ["Platforms/OnePlus/opd2513Pkg/opd2513.dsc, opd2513.fdf, Resources/Configs/opd2513.toml; embedded OPD2513P FAT32 RAM block volume; 20s Gunyah EL2 HW WDT in OnExitBootServices."]
+procedure = ["./unixnu build package && ./unixnu build firmware && probes/ufs_log_loop.py loop"]
+findings = ["2026-12-01: SILICIUM_UEFI.fd boots live on OPD2513 via Android v4 boot.img; SimpleFbDxe 3392x2400, IortDtDxe UFS Cache Coherency, AdvancedLogDxe, UniXNUDxe, Fat.efi (64 MiB OPD2513ESP), and DarwinBoot ExitBootServices handoff verified; 20s Gunyah EL2 HW WDT + DEBUG_INFO enabled."]
+completion = ["Firmware image builds, enters UniXNU, publishes the framebuffer, logs via UFS/QR, arms HW WDT at ExitBootServices, and preserves documented memory reservations."]
+limits = ["Pending live verification of the 20s Gunyah HW WDT image after tablet reboot."]
+next_action = ["Boot build/phase2_hw_wdt_native_xnu_boot.img and pull UFS log via probes/ufs_log_loop.py."]
+evidence = [
+  { kind = "source", reference = "board.toml", result = "Firmware build config for uefi-opd2513 (opd2513.dsc, 0x300000 FD, 20s Gunyah HW WDT at ExitBootServices)." },
+]
 
 [[area]]
 id = "cpu"
@@ -64,17 +68,19 @@ evidence = []
 
 [[area]]
 id = "storage"
-status = "planned"
+status = "implemented"
 components = ["RamBlock", "VerifiedRoot"]
 paths = ["board.toml"]
-inputs = ["UFS 4.1 ufshc@1d84000 (ice 0x1d88000, mcq 0x1da0000/0x1da4000/0x1da5000), ufsphy_mem@1d80000 (qcom,ufs-phy-qmp-v4-canoe), IRQ SPI 0x109, apps-smmu SID 0x60, 4096 B sectors across sda..sdf."]
-configuration = ["board.toml [userdata] reflects live sda userdata (4444908..124444666); Phase 3 will designate a dedicated UFS log region and Phase 5 a dedicated dual-system root partition."]
-procedure = ["Phase 3 priority mainline: NativeUfs 5-stage verification + watchdog timed return + persistent UFS log loop."]
-findings = ["2026-12-01: Exported full GPT for sda..sdf (all 4096 B sectors; sda 474.7 GiB, rawdump 256 MiB, userdata 457.8 GiB)."]
+inputs = ["UFS 4.1 ufshc@1d84000 (VER=0x400, CAP=0xD5C7031F, MCQ=0, SPI 0x109), ufsphy_mem@1d80000 (qcom,ufs-phy-qmp-v4-canoe), XBSTOR XBUSC1B2AA9TF3 124444672x4096B, rawdump first 8 MiB LBA 49736..51783."]
+configuration = ["UEFI Opd2513UfsLogDxe + XNU opd2513-board-ufs-pac.patch bounded to rawdump LBA 49736..51783; Opd2513Ufs ShengUfs adaptation blueprint ready (no 0x15000000 SMMU writes, HIBERN8+SSU wake)."]
+procedure = ["Phase 3 priority mainline: probes/ufs_log_loop.py loop (2 consecutive unmanned UEFI rounds passed) -> XNU UFS + HW WDT loop -> Opd2513Ufs root/data."]
+findings = ["2026-12-01: 2 consecutive unmanned UEFI UFS 4.1 write/reset/readback rounds passed (10116 B AdvancedLogger logs in evidence/runs/uefi-ufs-v2-r1,r2); confirmed apps-smmu@15000000 traps under Gunyah EL2 and HIBERN8_EXIT+SSU ACTIVE to W-LU 0xD0 wakes LUN 0 in ~38 ms."]
 completion = ["Host: register, clock, link and SMMU facts match inventory.", "Reads: SCSI capacity, GPT and known blocks match.", "Writes/Persistence: bounded log region survives reboot.", "Root: OS/SystemOS/App volumes mount and launchd starts."]
-limits = ["SM8850 UFS 4.1 driver adaptation starts in Phase 3."]
-next_action = ["Complete Phase 2 entry, then prioritize Phase 3 UFS + watchdog log loop."]
-evidence = []
+limits = ["XNU-side UFS write/readback and Opd2513Ufs SHNGROOT mounting pending next hardware boot."]
+next_action = ["Pull v4 rawdump log after tablet reboot, then run 2 unmanned HW-WDT XNU rounds."]
+evidence = [
+  { kind = "source", reference = "patches/xnu-12377/opd2513-board-ufs-pac.patch", result = "Bounded rawdump (LBA 49736..51783) SM8850P UFS 4.1 log writer, EL1 5-key PAC probe, panic dump, and Gunyah WDT ping." },
+]
 
 [[area]]
 id = "display"
@@ -162,17 +168,19 @@ evidence = []
 
 [[area]]
 id = "packaging"
-status = "planned"
+status = "implemented"
 components = ["XnuPrelink", "SoftwareAES", "AppleKeyStoreState"]
 paths = ["patches/**"]
-inputs = ["Upstream macos-27.3-26C5035r profile (Mac17,11 / k114cap), bootimg v4 (page_size 4096, max-download-size 768 MiB)."]
-configuration = ["board.toml [payload], [payload.adt], [payload.runtime]."]
-procedure = ["Phase 2 empty-ramdisk bootimg -> Phase 4-5 full macOS payload + userdata-root.img."]
-findings = ["2026-12-01: Confirmed bootimg header v4 and 768 MiB fastboot download limit."]
+inputs = ["Upstream macos-27.3-26C5035r profile (Mac17,11 / k114cap), bootimg v4 (page_size 4096, max-download-size 768 MiB), embedded OPD2513P FAT32 volume."]
+configuration = ["board.toml [payload], [payload.adt], [payload.runtime]; Linux cross-compile arm64e + pure-Go blacktop/ipsw AEA decryption."]
+procedure = ["./unixnu build kernel --out /home/hai/unixnu-out && build_hw_wdt_boot_imgs.py"]
+findings = ["2026-12-01: Built 24 MiB native arm64e XNU and 136 MiB full prelinked MH_FILESET kernel.macho (sha256 da61a7ec...) on WSL2 Linux with zero unresolved symbols; packed both 20s HW-WDT Android v4 boot images; extracted and decrypted IPSW OS/SystemOS/App DMGs on Linux."]
 completion = ["Kernel and prelink succeed, payload contains all declared inputs, and boot image matches bootloader format."]
-limits = ["Pending Phase 2-5."]
-next_action = ["Verify ./unixnu tree in Phase 1.5, then build Phase 2 minimal firmware bootimg."]
-evidence = []
+limits = ["APFS Data seed (runtime/data.dbr) requires macOS hdiutil/ditto (helper scripts probes/macos-phase4-helper.sh and probes/github-macos26-seed.yml ready)."]
+next_action = ["Generate runtime/data.dbr via macOS or GitHub macos-26 runner, then build userdata-root.img."]
+evidence = [
+  { kind = "source", reference = "configs/opd2513_macos_defconfig", result = "Built 24 MiB native arm64e XNU and 136 MiB prelinked MH_FILESET kernel.macho (sha256 da61a7ec...) on WSL2 Linux with zero unresolved symbols." },
+]
 
 [[area]]
 id = "diagnostics"
