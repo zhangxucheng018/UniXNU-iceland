@@ -1,4 +1,4 @@
-# UniXNU-opd2513
+# UniXNU-iceland
 
 UniXNU Format 2 device repository for **OnePlus Pad 3 Pro** (`OPD2513` / `OP6547L1`, Qualcomm `SM8850P` / `canoe`, 16 GB RAM, 3392×2400 120 Hz dual-DSI panel, UFS 4.1), targeting **macOS 27.3 (`26C5035r`, arm64e)**.
 

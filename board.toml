@@ -1,12 +1,12 @@
 schema_version = 2
 
 [board]
-name = "opd2513"
+name = "iceland"
 soc = "SM8850P"
 soc_source = "sm8850"
 os_profile = "macos-27.3-26C5035r"
 description = "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 16 GB RAM, 3392x2400)"
-kit = "opd2513"
+kit = "iceland"
 
 [userdata]
 # Live sda (LUN 0) GPT userdata partition (evidence/phase0/ufs_lun_gpt.txt).
@@ -32,7 +32,7 @@ include = [
 ]
 
 [kernel]
-defconfig = "opd2513_macos_defconfig"
+defconfig = "iceland_macos_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/sm8850.config", "os:configs/macos.config"]
 patch_series = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
 archives = [
@@ -48,13 +48,13 @@ archives = [
 ]
 
 [device_tree]
-source = "device:dts/opd2513.dts"
+source = "device:dts/iceland.dts"
 include_dirs = ["soc:dts"]
 
 [firmware]
-config = "opd2513"
-dsc = "Platforms/OnePlus/opd2513Pkg/opd2513.dsc"
-fd = "Build/opd2513Pkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+config = "iceland"
+dsc = "Platforms/OnePlus/icelandPkg/iceland.dsc"
+fd = "Build/icelandPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
 submodules = [
   "Common/Mu",
   "Common/Mu_OEM_Sample",
@@ -80,9 +80,10 @@ packages = [
 ENABLE_SECUREBOOT = "0"
 MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
-DEVICE_MODEL = "opd2513"
-BUILDID_STRING = "opd2513-macos"
+DEVICE_MODEL = "iceland"
+BUILDID_STRING = "iceland-macos"
 OPD2513_UFS_AUTOREBOOT = "0"
+OPD2513_WDT_SELFTEST = "1"
 
 [adt.defaults.u32]
 sleep-disabled = 1
@@ -93,7 +94,7 @@ vmm-present = 1
 kernel-ctrr-to-be-enabled = 0
 
 [payload]
-volume = "OPD2513ESP"
+volume = "ICELANDESP"
 size_mib = 200
 timeout = 1
 loader = "firmware"
@@ -137,4 +138,4 @@ trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,A
 unixnu = "../UniXNU"
 
 [package.defconfig]
-"macos-27.3-26C5035r" = "opd2513_macos_defconfig"
+"macos-27.3-26C5035r" = "iceland_macos_defconfig"

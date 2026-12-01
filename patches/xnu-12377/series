@@ -1,2 +1,2 @@
 # Device patch paths for OPD2513 (OnePlus Pad 3 Pro, SM8850P) on xnu-12377
-opd2513-board-ufs-pac.patch
+iceland-board-ufs-pac.patch

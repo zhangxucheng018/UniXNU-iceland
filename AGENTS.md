@@ -1,4 +1,4 @@
-# AGENTS.md — UniXNU-opd2513
+# AGENTS.md — UniXNU-iceland
 
 - Target hardware: OnePlus Pad 3 Pro (`OPD2513` / `OP6547L1`, SM8850P, 16 GB RAM).
 - OS profile: upstream `macos-27.3-26C5035r` (`arm64e`).
