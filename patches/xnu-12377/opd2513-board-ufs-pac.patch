@@ -1,3 +1,69 @@
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index 6aa6fe4..7a9d9f1 100644
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -243,39 +243,46 @@ LEXT(_start)
+ 	.global	EXT(LowExceptionVectorBase)
+ LEXT(LowExceptionVectorBase)
+ 	/* EL1 SP 0 */
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	/* EL1 SP1 */
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	/* EL0 64 */
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	/* EL0 32 */
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
+-	b		.
++	b		Llow_exc_psci_reset
+ 	.align	7
++Llow_exc_psci_reset:
++	movz	w0, #0x0009
++	movk	w0, #0x8400, lsl #16
++	mov		x1, xzr
++	mov		x2, xzr
++	mov		x3, xzr
++	smc		#0
+ 	b		.
+ 	.align 12, 0
+ 
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
@@ -61,7 +127,7 @@ diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
 diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 --- a/pexpert/arm/pe_kprintf.c
 +++ b/pexpert/arm/pe_kprintf.c
-@@ -185,3 +185,649 @@
+@@ -185,3 +185,666 @@
  {
  	return uart_getc();
  }
@@ -72,6 +138,7 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 + *
 + * Hardware constants verified from Phase 0 live capture & Phase 3 UEFI UFS:
 + *   - UFSHCI 4.0: 0x01D84000 (size 0x3000), Legacy Doorbell (MCQ=0), SMMU untouched
++ *   - Low-4GiB 32-bit physical DMA scratch window: 0x82900000 (128 KiB, Low_Kernel_RAM)
 + *   - LUN 0 (sda): XBSTOR / XBUSC1B2AA9TF3, 124444672 x 4096 B
 + *   - Owner-approved bounded log region: GPT[11] "rawdump" first 8 MiB
 + *       LBA 49736 .. 51783 inclusive (2048 sectors x 4096 B)
@@ -82,7 +149,6 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +extern size_t strlcpy(char *dst, const char *src, size_t siz);
 +
 +extern vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
-+extern uint64_t kvtophys(vm_offset_t va);
 +
 +/* Weak-symbol hooks referenced by ArmCpu and macOS exit-trace */
 +void (*arm64_platform_sleep_hook)(boolean_t boot_cpu) = NULL;
@@ -94,6 +160,13 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +
 +#define OPD_UFSHC_PHYS       0x01D84000UL
 +#define OPD_UFSHC_SIZE       0x3000UL
++#define OPD_DMA_PHYS_BASE    0x82900000UL
++#define OPD_DMA_PHYS_SIZE    0x20000UL
++#define OPD_DMA_UTRL_OFF     0x00000UL
++#define OPD_DMA_UCD_OFF      0x01000UL
++#define OPD_DMA_DATA_OFF     0x02000UL
++#define OPD_DMA_SEC_OFF      0x12000UL
++
 +#define OPD_REG_CAP          0x00
 +#define OPD_REG_VER          0x08
 +#define OPD_REG_IS           0x20
@@ -147,14 +220,42 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +static uint32_t opd_cp_len = 0;
 +static char opd_ufs_info[128];
 +static vm_offset_t opd_ufshc = 0;
++static vm_offset_t opd_dma_va = 0;
 +static bool opd_gpt_verified = false;
 +static bool opd_pac_ok = false;
 +static bool opd_in_panic_flush = false;
++static volatile bool opd_vm_ready = false;
++static uint8_t opd_hdr_staging[OPD_SECTOR_SIZE];
++static uint8_t opd_chunk_staging[OPD_MAX_XFER_SECS * OPD_SECTOR_SIZE];
 +
-+static uint8_t opd_utrl_buf[4096] __attribute__((aligned(4096)));
-+static uint8_t opd_ucd_buf[4096] __attribute__((aligned(4096)));
-+static uint8_t opd_dma_buf[OPD_MAX_XFER_SECS * OPD_SECTOR_SIZE] __attribute__((aligned(4096)));
-+static uint8_t opd_sec_buf[OPD_SECTOR_SIZE] __attribute__((aligned(4096)));
++static void
++opd_io_zero(volatile uint8_t *dst, size_t len)
++{
++	for (size_t i = 0; i < len; i++) {
++		dst[i] = 0;
++	}
++	__asm__ volatile("dsb sy" ::: "memory");
++}
++
++static void
++opd_io_copy_to(volatile uint8_t *dst, const void *src, size_t len)
++{
++	const uint8_t *s = (const uint8_t *)src;
++	for (size_t i = 0; i < len; i++) {
++		dst[i] = s[i];
++	}
++	__asm__ volatile("dsb sy" ::: "memory");
++}
++
++static void
++opd_io_copy_from(void *dst, const volatile uint8_t *src, size_t len)
++{
++	uint8_t *d = (uint8_t *)dst;
++	__asm__ volatile("dsb sy" ::: "memory");
++	for (size_t i = 0; i < len; i++) {
++		d[i] = src[i];
++	}
++}
 +
 +void
 +opd2513_log_putc(char c)
@@ -210,17 +311,6 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +	__asm__ volatile("dmb sy" ::: "memory");
 +}
 +
-+static inline void
-+opd_cache_civac(const void *addr, size_t len)
-+{
-+	uintptr_t p = (uintptr_t)addr & ~(uintptr_t)63;
-+	uintptr_t end = (uintptr_t)addr + len;
-+	for (; p < end; p += 64) {
-+		__asm__ volatile("dc civac, %0" :: "r"(p) : "memory");
-+	}
-+	__asm__ volatile("dsb sy" ::: "memory");
-+}
-+
 +static void
 +opd_udelay(uint64_t us)
 +{
@@ -234,19 +324,6 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +	do {
 +		__asm__ volatile("mrs %0, cntpct_el0" : "=r"(now));
 +	} while ((now - start) < ticks);
-+}
-+
-+static void
-+opd_wdt_ping(void)
-+{
-+	__asm__ volatile(
-+	    "mov x0, %0\n"
-+	    "mov x1, xzr\n"
-+	    "mov x2, xzr\n"
-+	    "mov x3, xzr\n"
-+	    "smc #0\n"
-+	    :: "r"((uint64_t)0x86000007ULL)
-+	    : "x0", "x1", "x2", "x3", "memory");
 +}
 +
 +static void
@@ -283,6 +360,18 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +	p[3] = (uint8_t)(v & 0xFF);
 +}
 +
++static bool
++opd_ufs_ensure_mapped(void)
++{
++	if (opd_ufshc == 0) {
++		opd_ufshc = ml_io_map(OPD_UFSHC_PHYS, OPD_UFSHC_SIZE);
++	}
++	if (opd_dma_va == 0) {
++		opd_dma_va = ml_io_map(OPD_DMA_PHYS_BASE, OPD_DMA_PHYS_SIZE);
++	}
++	return (opd_ufshc != 0) && (opd_dma_va != 0);
++}
++
 +static void
 +opd_ufs_hiber_exit(void)
 +{
@@ -304,7 +393,7 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +}
 +
 +static int
-+opd_ufs_scsi(uint8_t lun, const uint8_t *cdb, size_t cdb_len, uint32_t dir, void *data, uint32_t data_len)
++opd_ufs_scsi(uint8_t lun, const uint8_t *cdb, size_t cdb_len, uint32_t dir, uint32_t dma_off, uint32_t data_len)
 +{
 +	if (dir == 1) {
 +		if (!opd_gpt_verified || lun != 0 || cdb_len < 10 || cdb[0] != 0x2A) {
@@ -322,27 +411,27 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +		return -3;
 +	}
 +
-+	uint32_t *utrd = (uint32_t *)opd_utrl_buf;
-+	uint8_t *ucd = opd_ucd_buf;
-+	bzero(utrd, 32);
-+	bzero(ucd, 4096);
++	volatile uint32_t *utrd = (volatile uint32_t *)(opd_dma_va + OPD_DMA_UTRL_OFF);
++	volatile uint8_t *ucd = (volatile uint8_t *)(opd_dma_va + OPD_DMA_UCD_OFF);
++	opd_io_zero((volatile uint8_t *)utrd, 32);
++	opd_io_zero(ucd, 4096);
 +
-+	ucd[0] = 0x01;
-+	ucd[1] = (dir == 2) ? 0x40 : ((dir == 1) ? 0x20 : 0x00);
-+	ucd[2] = lun;
-+	opd_put_be32(ucd + 12, data_len);
-+	bcopy(cdb, ucd + 16, cdb_len);
++	uint8_t upiu[32];
++	bzero(upiu, sizeof(upiu));
++	upiu[0] = 0x01;
++	upiu[1] = (dir == 2) ? 0x40 : ((dir == 1) ? 0x20 : 0x00);
++	upiu[2] = lun;
++	opd_put_be32(upiu + 12, data_len);
++	bcopy(cdb, upiu + 16, cdb_len);
++	opd_io_copy_to(ucd, upiu, sizeof(upiu));
 +
 +	uint32_t prdt_cnt = 0;
-+	if (data && data_len > 0) {
-+		uint32_t *prdt = (uint32_t *)(ucd + 1024);
++	if (data_len > 0) {
++		volatile uint32_t *prdt = (volatile uint32_t *)(ucd + 1024);
 +		uint32_t rem = data_len, off = 0;
 +		while (rem > 0 && prdt_cnt < 64U) {
 +			uint32_t chunk = rem > OPD_SECTOR_SIZE ? OPD_SECTOR_SIZE : rem;
-+			uint64_t pa = kvtophys((vm_offset_t)((uintptr_t)data + off));
-+			if (pa == 0) {
-+				return -4;
-+			}
++			uint64_t pa = OPD_DMA_PHYS_BASE + dma_off + off;
 +			prdt[prdt_cnt * 4 + 0] = (uint32_t)(pa & 0xFFFFFFFFULL);
 +			prdt[prdt_cnt * 4 + 1] = (uint32_t)(pa >> 32);
 +			prdt[prdt_cnt * 4 + 2] = 0;
@@ -351,22 +440,16 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +			off += chunk;
 +			prdt_cnt++;
 +		}
-+		opd_cache_civac(data, data_len);
 +	}
 +
-+	uint64_t ucd_pa = kvtophys((vm_offset_t)ucd);
-+	if (ucd_pa == 0) {
-+		return -5;
-+	}
++	uint64_t ucd_pa = OPD_DMA_PHYS_BASE + OPD_DMA_UCD_OFF;
 +	utrd[0] = (1U << 28) | (dir << 25) | (1U << 24);
 +	utrd[2] = 0x0FU;
 +	utrd[4] = (uint32_t)(ucd_pa & 0xFFFFFFFFULL);
 +	utrd[5] = (uint32_t)(ucd_pa >> 32);
 +	utrd[6] = ((512U / 4U) << 16) | (512U / 4U);
 +	utrd[7] = ((1024U / 4U) << 16) | (prdt_cnt & 0xFFFFU);
-+
-+	opd_cache_civac(ucd, 4096);
-+	opd_cache_civac(utrd, 64);
++	__asm__ volatile("dsb sy" ::: "memory");
 +
 +	opd_wr(OPD_REG_IS, OPD_IS_UTRCS);
 +	opd_wr(OPD_REG_UTRLDBR, 1U);
@@ -380,11 +463,7 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +		return -6;
 +	}
 +	opd_wr(OPD_REG_IS, OPD_IS_UTRCS);
-+	opd_cache_civac(utrd, 64);
-+	opd_cache_civac(ucd + 512, 512);
-+	if (dir == 2 && data && data_len > 0) {
-+		opd_cache_civac(data, data_len);
-+	}
++	__asm__ volatile("dsb sy" ::: "memory");
 +
 +	uint8_t ocs = (uint8_t)(utrd[2] & 0xFFU);
 +	uint8_t resp = ucd[512 + 6];
@@ -403,9 +482,9 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +	opd_put_be32(cdb + 2, (uint32_t)lba);
 +	cdb[7] = (uint8_t)(cnt >> 8);
 +	cdb[8] = (uint8_t)(cnt & 0xFF);
-+	int r = opd_ufs_scsi(0, cdb, 10, 2, opd_dma_buf, cnt * OPD_SECTOR_SIZE);
++	int r = opd_ufs_scsi(0, cdb, 10, 2, OPD_DMA_DATA_OFF, cnt * OPD_SECTOR_SIZE);
 +	if (r == 0) {
-+		bcopy(opd_dma_buf, dst, cnt * OPD_SECTOR_SIZE);
++		opd_io_copy_from(dst, (const volatile uint8_t *)(opd_dma_va + OPD_DMA_DATA_OFF), cnt * OPD_SECTOR_SIZE);
 +	}
 +	return r;
 +}
@@ -417,16 +496,14 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +	    lba < OPD_LOG_FIRST_LBA || lba + cnt > OPD_LOG_FIRST_LBA + OPD_LOG_MAX_SECTORS) {
 +		return -1;
 +	}
-+	if (src != opd_dma_buf) {
-+		bcopy(src, opd_dma_buf, cnt * OPD_SECTOR_SIZE);
-+	}
++	opd_io_copy_to((volatile uint8_t *)(opd_dma_va + OPD_DMA_DATA_OFF), src, cnt * OPD_SECTOR_SIZE);
 +	uint8_t cdb[10] = {0};
 +	cdb[0] = 0x2A;
 +	cdb[1] = 0x08; /* FUA */
 +	opd_put_be32(cdb + 2, (uint32_t)lba);
 +	cdb[7] = (uint8_t)(cnt >> 8);
 +	cdb[8] = (uint8_t)(cnt & 0xFF);
-+	return opd_ufs_scsi(0, cdb, 10, 1, opd_dma_buf, cnt * OPD_SECTOR_SIZE);
++	return opd_ufs_scsi(0, cdb, 10, 1, OPD_DMA_DATA_OFF, cnt * OPD_SECTOR_SIZE);
 +}
 +
 +static bool
@@ -505,9 +582,9 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +
 +	char line[384];
 +	snprintf(line, sizeof(line),
-+	    "el1_pac_ok=%d\ncurrent_el=%u\nmidr=0x%llx\nmpidr=0x%llx\nisar1=0x%llx\nisar2=0x%llx\ntcr_el1=0x%llx\nsctlr_el1=0x%llx\ntg0_4k=%d\ntg1_4k=%d\nkey5_rw_mismatches=%llu\npacia_roundtrip_ok=%d\n",
++	    "el1_pac_ok=%d\ncurrent_el=%u\nmidr=0x%llx\nmpidr=0x%llx\nisar1=0x%llx\nisar2=0x%llx\ntcr_el1=0x%llx\nsctlr_el1=0x%llx\ntg0_4k=%d\ntg1_4k=%d\nkey5_rw_mismatches=%llu\npacia_roundtrip_ok=%d\nsigned_ptr=0x%llx\n",
 +	    opd_pac_ok ? 1 : 0, (unsigned)((cur_el >> 2) & 3U), midr, mpidr, isar1, isar2,
-+	    tcr, sctlr, tg0 == 0 ? 1 : 0, tg1 == 2 ? 1 : 0, key_mismatches, pacia_ok ? 1 : 0);
++	    tcr, sctlr, tg0 == 0 ? 1 : 0, tg1 == 2 ? 1 : 0, key_mismatches, pacia_ok ? 1 : 0, signed_ptr);
 +	opd_cp_append(line);
 +	opd_log_str("[opd2513] EL1 5-key PAC probe:\n");
 +	opd_log_str(line);
@@ -516,7 +593,7 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +static bool
 +opd_ufs_flush(uint32_t stage, uint32_t flags, const char *tag, const char *panic_buf, size_t panic_len)
 +{
-+	if (opd_ufshc == 0) {
++	if (!opd_ufs_ensure_mapped()) {
 +		return false;
 +	}
 +	uint32_t cap = opd_rd(OPD_REG_CAP);
@@ -530,10 +607,7 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +
 +	uint64_t saved_utrlba = ((uint64_t)opd_rd(OPD_REG_UTRLBAU) << 32) | opd_rd(OPD_REG_UTRLBA);
 +	uint32_t saved_rsr = opd_rd(OPD_REG_UTRLRSR);
-+	uint64_t utrl_pa = kvtophys((vm_offset_t)opd_utrl_buf);
-+	if (utrl_pa == 0) {
-+		return false;
-+	}
++	uint64_t utrl_pa = OPD_DMA_PHYS_BASE + OPD_DMA_UTRL_OFF;
 +
 +	if (saved_rsr & 1U) {
 +		opd_wr(OPD_REG_UTRLRSR, 0);
@@ -548,15 +622,15 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +
 +	/* Wake link if needed + TEST UNIT READY */
 +	uint8_t tur[6] = {0};
-+	int st = opd_ufs_scsi(0, tur, 6, 0, NULL, 0);
++	int st = opd_ufs_scsi(0, tur, 6, 0, 0, 0);
 +	if (st != 0) {
 +		opd_ufs_hiber_exit();
 +		opd_udelay(2000);
 +		uint8_t ssu[6] = {0x1B, 0, 0, 0, 0x10, 0};
-+		(void)opd_ufs_scsi(OPD_WLUN_UFS_DEVICE, ssu, 6, 0, NULL, 0);
++		(void)opd_ufs_scsi(OPD_WLUN_UFS_DEVICE, ssu, 6, 0, 0, 0);
 +		for (unsigned tries = 0; tries < 5; tries++) {
 +			opd_udelay(10000);
-+			st = opd_ufs_scsi(0, tur, 6, 0, NULL, 0);
++			st = opd_ufs_scsi(0, tur, 6, 0, 0, 0);
 +			if (st == 0) {
 +				break;
 +			}
@@ -573,18 +647,20 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +			opd_put_be32(cdb16 + 10, 32);
 +			uint64_t blocks = 0;
 +			uint32_t blksz = 0;
-+			if (opd_ufs_scsi(0, cdb16, 16, 2, opd_dma_buf, 32) == 0) {
-+				blocks = opd_be64(opd_dma_buf) + 1ULL;
-+				blksz = opd_be32(opd_dma_buf + 8);
++			if (opd_ufs_scsi(0, cdb16, 16, 2, OPD_DMA_DATA_OFF, 32) == 0) {
++				uint8_t cap_buf[32];
++				opd_io_copy_from(cap_buf, (const volatile uint8_t *)(opd_dma_va + OPD_DMA_DATA_OFF), 32);
++				blocks = opd_be64(cap_buf) + 1ULL;
++				blksz = opd_be32(cap_buf + 8);
 +			}
 +			snprintf(opd_ufs_info, sizeof(opd_ufs_info),
-+			    "XNU VER=%08x CAP=%08x blk=%llu*%u pac=%d",
++			    "XNU-32DMA VER=%08x CAP=%08x blk=%llu*%u pac=%d",
 +			    ver, cap, blocks, blksz, opd_pac_ok ? 1 : 0);
 +			if (blksz == OPD_SECTOR_SIZE && blocks > OPD_RAWDUMP_LAST_LBA &&
-+			    opd_ufs_read10(1, 1, opd_sec_buf) == 0 &&
-+			    bcmp(opd_sec_buf, "EFI PART", 8) == 0 &&
-+			    opd_ufs_read10(2, 1, opd_sec_buf) == 0) {
-+				uint8_t *ent = opd_sec_buf + (10 * 128);
++			    opd_ufs_read10(1, 1, opd_hdr_staging) == 0 &&
++			    bcmp(opd_hdr_staging, "EFI PART", 8) == 0 &&
++			    opd_ufs_read10(2, 1, opd_hdr_staging) == 0) {
++				uint8_t *ent = opd_hdr_staging + (10 * 128);
 +				uint64_t first = *(uint64_t *)(ent + 32);
 +				uint64_t last = *(uint64_t *)(ent + 40);
 +				if (first == OPD_LOG_FIRST_LBA && last == OPD_RAWDUMP_LAST_LBA &&
@@ -616,14 +692,14 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +				if (cur_lba + secs > OPD_LOG_FIRST_LBA + OPD_LOG_MAX_SECTORS) {
 +					break;
 +				}
-+				bzero(opd_dma_buf, secs * OPD_SECTOR_SIZE);
++				bzero(opd_chunk_staging, secs * OPD_SECTOR_SIZE);
 +				for (size_t k = 0; k < take; k++) {
 +					size_t pos = off + k;
-+					opd_dma_buf[k] = (pos < rlen)
++					opd_chunk_staging[k] = (pos < rlen)
 +					    ? (uint8_t)opd_ring[pos]
 +					    : (uint8_t)panic_buf[pos - rlen];
 +				}
-+				if (opd_ufs_write10_bounded(cur_lba, secs, opd_dma_buf) != 0) {
++				if (opd_ufs_write10_bounded(cur_lba, secs, opd_chunk_staging) != 0) {
 +					body_ok = false;
 +					break;
 +				}
@@ -631,13 +707,13 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +				off += take;
 +			}
 +			if (body_ok) {
-+				struct opd2513_log_header *hdr = (struct opd2513_log_header *)opd_sec_buf;
++				struct opd2513_log_header *hdr = (struct opd2513_log_header *)opd_hdr_staging;
 +				bzero(hdr, sizeof(*hdr));
 +				bcopy("OPD2513LOG01\0\0\0\0", hdr->magic, 16);
 +				hdr->version = 1;
 +				hdr->stage = stage;
 +				hdr->status_code = 0;
-+				hdr->flags = flags | 2U;
++				hdr->flags = flags | 2U | (opd_pac_ok ? 4U : 0U);
 +				hdr->boot_seq = 1;
 +				hdr->log_bytes = rlen;
 +				hdr->panic_bytes = pbytes;
@@ -648,7 +724,7 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +				strlcpy(hdr->checkpoints, opd_checkpoints, sizeof(hdr->checkpoints));
 +				if (opd_ufs_write10_bounded(OPD_LOG_FIRST_LBA, 1, hdr) == 0) {
 +					uint8_t sync10[10] = {0x35};
-+					(void)opd_ufs_scsi(0, sync10, 10, 0, NULL, 0);
++					(void)opd_ufs_scsi(0, sync10, 10, 0, 0, 0);
 +					ok = true;
 +				}
 +			}
@@ -670,11 +746,16 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +static void
 +opd2513_ufs_early_init(void)
 +{
-+	opd_wdt_ping();
-+	opd_ufshc = ml_io_map(OPD_UFSHC_PHYS, OPD_UFSHC_SIZE);
++	uint32_t early_reset = 0;
++	opd_vm_ready = true;
++	(void)opd_ufs_ensure_mapped();
 +	opd_cp_append("stage=XNU_EARLY\n");
 +	opd_el1_pac_probe();
-+	(void)opd_ufs_flush(2, 0, "xnu-early-pac-v1", NULL, 0);
++	(void)opd_ufs_flush(2, 0, "xnu-early-pac-v2", NULL, 0);
++	if (PE_parse_boot_argn("opd2513-early-reset", &early_reset, sizeof(early_reset)) && early_reset != 0) {
++		opd_udelay(300000);
++		opd_psci_reset();
++	}
 +}
 +STARTUP(KPRINTF, STARTUP_RANK_LAST, opd2513_ufs_early_init);
 +
@@ -683,7 +764,7 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +{
 +	uint32_t ufs_test = 0;
 +	opd_cp_append("stage=BSD_INIT\n");
-+	(void)opd_ufs_flush(2, 0, "xnu-bsd-pac-v1", NULL, 0);
++	(void)opd_ufs_flush(2, 0, "xnu-bsd-pac-v2", NULL, 0);
 +	if (PE_parse_boot_argn("opd2513-ufs-test", &ufs_test, sizeof(ufs_test)) && ufs_test != 0) {
 +		opd_udelay(500000);
 +		opd_psci_reset();
@@ -704,10 +785,12 @@ diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
 +		opd_log_str(panic_str);
 +		opd_log_str("\n");
 +	}
-+	(void)opd_ufs_flush(4, 1U, "xnu-panic-v1", panic_buf, panic_len);
++	if (opd_vm_ready) {
++		(void)opd_ufs_flush(4, 1U, "xnu-panic-v2", panic_buf, panic_len);
++	}
 +	(void)PE_parse_boot_argn("opd2513-panic-reboot", &panic_reboot, sizeof(panic_reboot));
 +	if (panic_reboot != 0) {
-+		opd_udelay(1000000);
++		opd_udelay(500000);
 +		opd_psci_reset();
 +	}
 +}
