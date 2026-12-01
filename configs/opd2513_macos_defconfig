@@ -8,7 +8,9 @@ CONFIG_XNU_ARMVIRT_PLATFORM=n
 CONFIG_XNU_ARM_DT_PLATFORM=y
 CONFIG_XNU_ARMCPU=y
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
-# Phase 4-5 will enable CONFIG_XNU_OWNER_ROOT_AUDIT=y and CONFIG_XNU_NATIVE_RAM_BLOCK=y with storage prelink closure
+# Bound to first-install APFS Data seed (inputs/data.dbr, sha256 9fba507ce30d7054...)
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="0D5A03BA-A045-4978-B6C0-F38FEBD8EC96"
+# Phase 5 will enable CONFIG_XNU_OWNER_ROOT_AUDIT=y and CONFIG_XNU_NATIVE_RAM_BLOCK=y with storage prelink closure
 # CONFIG_XNU_OWNER_ROOT_AUDIT is not set
 # CONFIG_XNU_NATIVE_RAM_BLOCK is not set
 # Phase 6 will enable Adreno 840 GPU/Metal
