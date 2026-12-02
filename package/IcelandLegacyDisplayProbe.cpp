@@ -548,10 +548,69 @@ extern volatile uint32_t native_legacy_formats[10];
 extern volatile uint64_t native_legacy_c2_stats[8];
 
 namespace {
+extern "C" void opd2513_log_putc(char c);
+extern "C" void iceland_adreno840_irq_diag(uint32_t out[6]);
+
+static void fb_opd_puts(const char *s) {
+    while (*s) opd2513_log_putc(*s++);
+}
+
+static void fb_dump_snap_b64(const volatile uint32_t *fb) {
+    static const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    constexpr unsigned kStep = 16;
+    constexpr unsigned kW = 3392 / kStep; // 212
+    constexpr unsigned kH = 2400 / kStep; // 150
+    fb_opd_puts("\n===FB_SNAP_BEGIN 212 150 RGB565_BGRA===\n");
+    uint8_t trip[3];
+    unsigned tn = 0;
+    unsigned col = 0;
+    auto emit_byte = [&](uint8_t b) {
+        trip[tn++] = b;
+        if (tn == 3) {
+            opd2513_log_putc(kB64[trip[0] >> 2]);
+            opd2513_log_putc(kB64[((trip[0] & 3) << 4) | (trip[1] >> 4)]);
+            opd2513_log_putc(kB64[((trip[1] & 0xf) << 2) | (trip[2] >> 6)]);
+            opd2513_log_putc(kB64[trip[2] & 0x3f]);
+            tn = 0;
+            col += 4;
+            if (col >= 120) { opd2513_log_putc('\n'); col = 0; }
+        }
+    };
+    for (unsigned y = 0; y < kH; ++y) {
+        const volatile uint32_t *row = fb + (uint64_t)(y * kStep) * 3392ULL;
+        for (unsigned x = 0; x < kW; ++x) {
+            const uint32_t px = row[x * kStep];
+            // XRGB8888 / BGRA8888 in memory: B=[7:0], G=[15:8], R=[23:16]
+            const uint32_t b = px & 0xffu;
+            const uint32_t g = (px >> 8) & 0xffu;
+            const uint32_t r = (px >> 16) & 0xffu;
+            const uint16_t rgb565 = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+            emit_byte((uint8_t)(rgb565 & 0xffu));
+            emit_byte((uint8_t)(rgb565 >> 8));
+        }
+    }
+    if (tn == 1) {
+        opd2513_log_putc(kB64[trip[0] >> 2]);
+        opd2513_log_putc(kB64[(trip[0] & 3) << 4]);
+        opd2513_log_putc('=');
+        opd2513_log_putc('=');
+    } else if (tn == 2) {
+        opd2513_log_putc(kB64[trip[0] >> 2]);
+        opd2513_log_putc(kB64[((trip[0] & 3) << 4) | (trip[1] >> 4)]);
+        opd2513_log_putc(kB64[(trip[1] & 0xf) << 2]);
+        opd2513_log_putc('=');
+    }
+    fb_opd_puts("\n===FB_SNAP_END===\n");
+}
+
 void fbStatsReport(void *, wait_result_t) {
+    unsigned wantSnap = 0;
+    (void)PE_parse_boot_argn("fb-snap", &wantSnap, sizeof wantSnap);
+    bool dumpedFirst = false;
+    bool dumpedLate = false;
     for (unsigned round = 1; round <= 30; ++round) {
         IOSleep(10000);
-        if (round < 5 && !native_legacy_swap_validation_calls && !native_legacy_transfer_calls) continue;
+        if (round < 4 && !native_legacy_swap_validation_calls && !native_legacy_transfer_calls) continue;
         uint32_t nonzero = 0, sample0 = 0, sampleMid = 0;
         if (native_legacy_gop_virtual && native_legacy_gop_bytes >= 3392ULL * 2400 * 4) {
             const volatile uint32_t *fb = reinterpret_cast<const volatile uint32_t *>((uintptr_t)native_legacy_gop_virtual);
@@ -562,7 +621,16 @@ void fbStatsReport(void *, wait_result_t) {
                     if ((fb[(uint64_t)y * 3392 + x] & 0x00ffffffu) != 0) nonzero++;
                 }
             }
+            if (wantSnap != 0 && !dumpedFirst && round >= 6 && native_legacy_transfer_calls > 0 && nonzero > 0) {
+                dumpedFirst = true;
+                fb_dump_snap_b64(fb);
+            } else if (wantSnap != 0 && !dumpedLate && round >= 10) {
+                dumpedLate = true;
+                fb_dump_snap_b64(fb);
+            }
         }
+        uint32_t girq[6] = {};
+        iceland_adreno840_irq_diag(girq);
         uint8_t hwStart = 0;
         uint32_t sysPwr = 0, apiPwr = 0, hwPwr = 0;
         if (activeLegacyDisplay) {
@@ -572,24 +640,21 @@ void fbStatsReport(void *, wait_result_t) {
             memcpy(&apiPwr, b + 8656, 4);
             memcpy(&hwPwr, b + 8660, 4);
         }
-        printf("iceland-fb: t=%us val=%u(acc=%u rej=%u R=%u) xfer=%u(st=0x%x) copy=%llu ret=%u stat=[%u,%u,%u,%u,%u] pm=(%u,%u,%u) pwr=(%u,%u,%u,%u) vs=[%llu,%llu,%llu,%llu] px=(nz=%u p0=0x%x mid=0x%x)\n",
-               round * 10,
-               (unsigned)native_legacy_swap_validation_calls,
-               (unsigned)native_legacy_swap_accepted_count,
-               (unsigned)native_legacy_swap_rejected_count,
-               (unsigned)native_legacy_swap_validation_reason,
-               (unsigned)native_legacy_transfer_calls,
-               (unsigned)native_legacy_transfer_status,
-               (unsigned long long)native_legacy_copy_n,
-               (unsigned)native_legacy_retired_frames,
-               (unsigned)native_legacy_swapstat[0], (unsigned)native_legacy_swapstat[1],
-               (unsigned)native_legacy_swapstat[2], (unsigned)native_legacy_swapstat[3],
-               (unsigned)native_legacy_swapstat[4],
-               (unsigned)native_legacy_pm_stage, (unsigned)native_legacy_pm_callbacks, (unsigned)native_legacy_pm_ordinal,
-               (unsigned)hwStart, sysPwr, apiPwr, hwPwr,
-               (unsigned long long)vsyncEvents[0], (unsigned long long)vsyncEvents[1],
-               (unsigned long long)vsyncEvents[2], (unsigned long long)vsyncEvents[4],
-               nonzero, sample0, sampleMid);
+        char line[384];
+        snprintf(line, sizeof line,
+                 "[fb] t=%us val=%u(acc=%u rej=%u R=%u) xfer=%u(st=0x%x) copy=%llu ret=%u px=(nz=%u p0=0x%x mid=0x%x) girq=(n=%u seen=0x%x fat=0x%x cp=0x%x prot=0x%x m=0x%x)\n",
+                 round * 10,
+                 (unsigned)native_legacy_swap_validation_calls,
+                 (unsigned)native_legacy_swap_accepted_count,
+                 (unsigned)native_legacy_swap_rejected_count,
+                 (unsigned)native_legacy_swap_validation_reason,
+                 (unsigned)native_legacy_transfer_calls,
+                 (unsigned)native_legacy_transfer_status,
+                 (unsigned long long)native_legacy_copy_n,
+                 (unsigned)native_legacy_retired_frames,
+                 nonzero, sample0, sampleMid,
+                 girq[0], girq[1], girq[2], girq[3], girq[4], girq[5]);
+        fb_opd_puts(line);
     }
     thread_terminate(current_thread());
 }

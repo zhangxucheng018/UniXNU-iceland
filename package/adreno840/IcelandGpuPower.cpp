@@ -29,6 +29,7 @@
 #include <stdarg.h>
 
 extern "C" {
+void opd2513_log_putc(char c);
 #include "IcelandGpuBoard.h"
 #include "IcelandGmu.h"
 #include "IcelandCmdDb.h"
@@ -260,6 +261,10 @@ NativeAdrenoTimer gTimer;
 NativeAdrenoSubmit gSubmit;
 volatile bool gIrqAttached;
 volatile uint32_t gIrqCount, gIrqEmpty, gIrqSeen;
+volatile uint32_t gIrqFatalStatus, gIrqFatalCp, gIrqFatalProt;
+volatile uint32_t gIrqMaskActive = ICELAND_A8XX_INT_MASK;
+volatile uint32_t gIrqConsecSame;
+volatile uint32_t gIrqLastStatus;
 
 constexpr uint64_t kGmemRangeMin = 0x4000000;
 constexpr uint64_t kUcheTrapBase = 0x1fffffffff000ull;
@@ -715,7 +720,32 @@ void gpuIrq(void *) {
     const bool handled = gIrq.handle(&r) == kIOReturnSuccess;
     gIrqSeen = gIrqSeen | r.status;
     gIrqEmpty = handled && r.status ? 0 : gIrqEmpty + 1;
-    if (gIrqEmpty > 100000) gwr(nullptr, IGM_WIN_GPU, A840_RBBM_INT_0_MASK * 4, 0);
+    if (handled && (r.flags & NativeAdrenoIrqFatal)) {
+        gIrqFatalStatus = gIrqFatalStatus | r.status;
+        if (r.cp_status) gIrqFatalCp = r.cp_status;
+        if (r.protect_status) gIrqFatalProt = r.protect_status;
+        // Mask off level-triggered fatal error bits immediately so CPU 0 never locks in an IRQ storm.
+        const uint32_t nonFence = r.status & ~((1u << 20) | (1u << 8) | (1u << 0));
+        if (nonFence) {
+            gIrqMaskActive = gIrqMaskActive & ~nonFence;
+            gwr(nullptr, IGM_WIN_GPU, A840_RBBM_INT_0_MASK * 4, gIrqMaskActive);
+        }
+    }
+    if (r.status && r.status == gIrqLastStatus) {
+        gIrqConsecSame = gIrqConsecSame + 1;
+        if (gIrqConsecSame > 2000) {
+            gIrqMaskActive = gIrqMaskActive & ~r.status;
+            gwr(nullptr, IGM_WIN_GPU, A840_RBBM_INT_0_MASK * 4, gIrqMaskActive);
+            gIrqConsecSame = 0;
+        }
+    } else {
+        gIrqLastStatus = r.status;
+        gIrqConsecSame = 0;
+    }
+    if (gIrqEmpty > 100000) {
+        gIrqMaskActive = 0;
+        gwr(nullptr, IGM_WIN_GPU, A840_RBBM_INT_0_MASK * 4, 0);
+    }
     gIrqCount = gIrqCount + 1;
     if (handled && r.status) native_adreno_gpu_interrupt(r.status);
     thread_wakeup(event_t(&gIrqCount));
@@ -1142,18 +1172,25 @@ void gpuThread(void *argument, wait_result_t) {
     if (mode == 11) {
         unsigned metal = 0;
         if (PE_parse_boot_argn("gpu-metal", &metal, sizeof metal) && metal == 1 && gM10.step >= 8) {
+            auto opdPuts = [](const char *s) { while (*s) opd2513_log_putc(*s++); };
             publishMetal();
-            for (unsigned tick = 1; tick <= 30; ++tick) {
+            for (unsigned tick = 1; tick <= 40; ++tick) {
                 IOSleep(3000);
                 const auto &d = native_adreno_metal_diag;
                 uint32_t sub = 0, ret = 0;
                 (void)native_adreno_fences(&sub, &ret);
-                IOLog("iceland-gpu: live t=%us opens=%u cls=%u bad=%u calls=%u ext=%u(sel=%u,st=0x%x) sub=%u ret=%u opener=%s grants=%u\n",
-                      tick * 3u, d.opens, d.closes, d.bad, d.calls,
-                      d.ext_entries, d.ext_selector, d.ext_status, sub, ret,
-                      d.opener[0], d.grants);
+                char line[320];
+                snprintf(line, sizeof line,
+                         "[gpu] live t=%us opens=%u cls=%u bad=%u calls=%u ext=%u(sel=%u,st=0x%x) sub=%u ret=%u opener=%s grants=%u irq=%u seen=0x%x fat=0x%x cp=0x%x prot=0x%x\n",
+                         tick * 3u, d.opens, d.closes, d.bad, d.calls,
+                         d.ext_entries, d.ext_selector, d.ext_status, sub, ret,
+                         d.opener[0], d.grants,
+                         (unsigned)gIrqCount, (unsigned)gIrqSeen, (unsigned)gIrqFatalStatus,
+                         (unsigned)gIrqFatalCp, (unsigned)gIrqFatalProt);
+                opdPuts(line);
                 if (d.report[0] || d.report2[0]) {
-                    IOLog("iceland-gpu: rep1='%s' rep2='%s'\n", d.report, d.report2);
+                    snprintf(line, sizeof line, "[gpu] rep1='%s' rep2='%s'\n", d.report, d.report2);
+                    opdPuts(line);
                 }
                 if (sub > ret) {
                     const uint32_t rbbm = gpuRd(A840_RBBM_STATUS);
@@ -1171,8 +1208,10 @@ void gpuThread(void *argument, wait_result_t) {
                     const uint32_t fsr = b ? smmuRd(b + 0x58) : 0;
                     const uint32_t farLo = b ? smmuRd(b + 0x60) : 0;
                     const uint32_t farHi = b ? smmuRd(b + 0x64) : 0;
-                    IOLog("iceland-gpu: FAULT rbbm=0x%x int0=0x%x cpg=0x%x cpp=0x%x hwf=0x%x prot=0x%x sqe=0x%x rw=%x/%x fsr=0x%x far=0x%x%08x\n",
-                          rbbm, int0, cpg, cpp, hwf, prot, sqe, rptr, wptr, fsr, farHi, farLo);
+                    snprintf(line, sizeof line,
+                             "[gpu] FAULT rbbm=0x%x int0=0x%x cpg=0x%x cpp=0x%x hwf=0x%x prot=0x%x sqe=0x%x rw=%x/%x fsr=0x%x far=0x%x%08x\n",
+                             rbbm, int0, cpg, cpp, hwf, prot, sqe, rptr, wptr, fsr, farHi, farLo);
+                    opdPuts(line);
                 }
             }
         }
@@ -1181,6 +1220,16 @@ void gpuThread(void *argument, wait_result_t) {
     panic("iceland-gpu stage %u complete (run s=%u rounds=%d/%d)", mode, gM10.step, gM10.rounds[0], gM10.rounds[1]);
 }
 }  // namespace
+
+extern "C" void iceland_adreno840_irq_diag(uint32_t out[6]) {
+    if (!out) return;
+    out[0] = gIrqCount;
+    out[1] = gIrqSeen;
+    out[2] = gIrqFatalStatus;
+    out[3] = gIrqFatalCp;
+    out[4] = gIrqFatalProt;
+    out[5] = gIrqMaskActive;
+}
 
 extern "C" void iceland_adreno840_probe(void) {
     unsigned mode = 0, metal = 0;

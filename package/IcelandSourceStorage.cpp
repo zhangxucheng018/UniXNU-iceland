@@ -100,15 +100,16 @@ static void heartbeat_tick(thread_call_param_t, thread_call_param_t)
     g_hb_ticks++;
     uint32_t elapsed = g_hb_ticks;
 
-    char tag[48];
-    if (g_ufs_io_lock && !IOLockTryLock(g_ufs_io_lock)) {
-        snprintf(tag, sizeof(tag), "xnu-hb-locked-%us", elapsed);
-        opd2513_ufs_heartbeat_flush(tag);
-    } else {
-        snprintf(tag, sizeof(tag), "xnu-alive-%us", elapsed);
-        opd2513_ufs_heartbeat_flush(tag);
-        if (g_ufs_io_lock) {
-            IOLockUnlock(g_ufs_io_lock);
+    // Only flush UFS every 5s and strictly while holding g_ufs_io_lock so we never
+    // race with APFS/IcelandUfs DMA transactions on the UFS UTRL slot.
+    if ((elapsed % 5u) == 0u) {
+        if (!g_ufs_io_lock || IOLockTryLock(g_ufs_io_lock)) {
+            char tag[48];
+            snprintf(tag, sizeof(tag), "xnu-alive-%us", elapsed);
+            opd2513_ufs_heartbeat_flush(tag);
+            if (g_ufs_io_lock) {
+                IOLockUnlock(g_ufs_io_lock);
+            }
         }
     }
 
