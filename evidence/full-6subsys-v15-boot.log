@@ -1,0 +1,1790 @@
+[opd2513] EL1 5-key PAC probe:
+el1_pac_ok=1
+current_el=1
+midr=0x512f0021
+mpidr=0x80000000
+isar1=0x10111100311002
+isar2=0x11005110
+tcr_el1=0x80022a5192511
+sctlr_el1=0xfc54799d
+tg0_4k=1
+tg1_4k=1
+key5_rw_mismatches=0
+pacia_roundtrip_ok=1
+signed_ptr=0x9255000056789abc
+Darwin Kernel Version 25.5.0: Tue Dec  1 22:47:56 CST 2026; hai:ios-obj/DEVELOPMENT_ARM64_BCM2837
+pmap_startup() init/release time: 125501 microsec
+pmap_startup() 1507085 page entries, 0 of them excluded memory, 1 unused
+vm_page_bootstrap: 1507085 free pages, 65779 wired pages
+VM bootstrap: 30 maps, 128 entries and 16 nodes available
+Enable all vm_debug options with boot-arg vm_debug=1
+Maximum number of VM swap files: 5
+bufferhdr               : 0xfffffff1d6839000 - 0xfffffff1d6ff1000 (7M)
+compressor              : 0xfffffff1d6ff1000 - 0xfffffff497143000 (11G)
+mb                      : 0xfffffff497143000 - 0xfffffff49d143000 (96M)
+ipc_kernel_map          : 0xfffffff49d143000 - 0xfffffff49f143000 (32M)
+gIOKitPageableFixed     : 0xfffffff49f143000 - 0xfffffff4ff143000 (1536M)
+zones                   : 0xfffffff4ff143000 - 0xfffffff8ff143000 (16G)
+kmem_data_shared_range  : 0xfffffff8ff143000 - 0xfffffff9e6c1d000 (3706M)
+kmem_ptr_range_0        : 0xfffffff9e6c1d000 - 0xffffffface6f8000 (3706M)
+zone_meta               : 0xffffffface6f8000 - 0xfffffffad389f000 (81M)
+bsd_pageable            : 0xfffffffad389f000 - 0xfffffffad7a21000 (65M)
+kmem_io                 : 0xfffffffad7a21000 - 0xfffffffb17a21000 (1024M)
+kmem_data_private_range : 0xfffffffb17a21000 - 0xfffffffbff4fb000 (3706M)
+ipc_kernel_copy_map     : 0xfffffffbff4fb000 - 0xfffffffbffcfb000 (8M)
+vm: "vm_compressor_mode" is 4
+Unable to find vm tag  for btlog
+zone_init: map VM    0xfffffff4ff143000:0xfffffff598adb000 (2457M, 2457M usable)
+zone_init: map RO    0xfffffff598adb000:0xfffffff5cbe18000 (819M, 819M usable)
+zone_init: map GEN0  0xfffffff5cbe18000:0xfffffff6657b1000 (2457M, 2457M usable)
+zone_init: map GEN1  0xfffffff6657b1000:0xfffffff6ff14a000 (2457M, 2457M usable)
+zone_init: map GEN2  0xfffffff6ff14a000:0xfffffff798ae3000 (2457M, 2457M usable)
+zone_init: map GEN3  0xfffffff798ae3000:0xfffffff83247c000 (2457M, 2457M usable)
+zone_init: map DATA  0xfffffff83247c000:0xfffffff8ff143000 (3276M, 3276M usable)
+zone_init: metadata  0xffffffface708000:0xfffffffad2708000 (64M)
+zone_init: metabits  0xfffffffad2708000:0xfffffffad388f000 (17M)
+zone_init: extra     0:0 (0B)
+VM bootstrap done: 28 maps, 104 entries and 12 nodes left
+standard timeslicing quantum is 10000 us
+standard background quantum is 2500 us
+Long logs support configured: size: 16384
+Log queues configured: slot count: 72, per-slot size: 32768, total size: 2359296
+Firehose configured: 16 chunks, 8 io pages
+OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+OSLog stream verification: 0
+[trap_telemetry] trap_telemetry_init
+mig_table_max_displ = 90 mach_kobj_count = 381
+debug_log_init: Error!! gPanicBase is still not initialized
+debug_log_init: Error!! gPanicBase is still not initialized
+kdp_core zlib memory 0x7000
+Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+iBoot version: 
+iBoot Stage 2 version: 
+IONVRAM.cpp:start:1447 - ...
+IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x800, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
+IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x800, _systemSize 0
+IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+memory outside the span: 0 pages adopted, 0 refused
+vm: creating swapout thread
+vm: creating swapfile creation thread
+vm: creating swapfile GC thread
+lockdown_mode: lockdown mode in nvram is off
+Darwin Image4 Extension Version 7.0.0: Fri Oct 30 01:13:25 PDT 2026; root:AppleImage4-374~17088/AppleImage4/RELEASE_ARM64E
+calling mpo_policy_init for AppleImage4
+Security policy loaded: AppleImage4 hooks (AppleImage4)
+AppleImage4: no legacy blob present
+AppleImage4: magazine[pdmg]: failed to read nonce slot data: 2
+AppleImage4: magazine[cptx]: failed to read nonce slot data: 2
+AppleImage4: magazine[dvdi]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1bt]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ab]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1gn]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1sm]: failed to read nonce slot data: 2
+AppleImage4: magazine[d1ma]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ge]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1er]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1ai]: failed to read nonce slot data: 2
+AppleImage4: magazine[c1al]: failed to read nonce slot data: 2
+AppleImage4: root power domain not yet available: 19
+AMFI: UDID support enabled: 2
+AMFI: queried model name from device tree: Mac17,11
+calling mpo_policy_init for AMFI
+Security policy loaded: Apple Mobile File Integrity (AMFI)
+AMFI: Booted in a VM
+calling mpo_policy_init for Sandbox
+Security policy loaded: Seatbelt sandbox policy (Sandbox)
+calling mpo_policy_init for Quarantine
+Security policy loaded: Quarantine policy (Quarantine)
+ASP: initializing bastion sandbox callback
+calling mpo_policy_init for EndpointSecurity
+Security policy loaded: Endpoint Security Kernel Extension (EndpointSecurity)
+calling mpo_policy_init for vnguard
+Security policy loaded: Guarded vnode policy (vnguard)
+attempting to load 5 external trust cache modules
+loaded external trust cache module: 0
+loaded external trust cache module: 1
+loaded external trust cache module: 2
+loaded external trust cache module: 3
+loaded external trust cache module: 4
+completed loading external trust cache modules
+No POST boot-arg set.
+IcelandUfs: starting SM8850P UFS 4.1 SourceStorage on OPD2513 (auto_reboot=125s)
+IcelandUfs: verified GPT unixnu LBA 45801216..124444415 (78643200 sectors = 307200 MiB)
+IcelandUfs: SHNGROOT v1 count=3 image_bytes=17466130432 (16657 MiB) SHA-256 OK
+IcelandUfs: Data store floor rel_lba=4264192, free=290543 MiB
+IcelandUfs: window OS offset=0x100000 size=13822 MiB PIN MATCH uuid=84581E99-85BE-4957-AC53-2947E887B3E4
+IcelandUfs: window SystemOS offset=0x35ff00000 size=2782 MiB PIN MATCH uuid=6678E466-2F88-4C56-9408-DC7361BAA0BA
+IcelandUfs: window App offset=0x40dd00000 size=52 MiB PIN MATCH uuid=F2AEA010-C8EB-4AF8-92A9-4B90781CD668
+IcelandUfs: load IOStorageFamily -> 0x0
+IcelandUfs: IOBlockStorageDevice MetaClass=0xfffffff00cc75220 classSize=144 (expected=144)
+IcelandUfs: late-registered storage classes postModLoad=0x0
+IcelandUfs: published window OS -> 0xfffffff798bd9c40
+IcelandUfs: published window SystemOS -> 0xfffffff798bdac10
+IcelandUfs: published window App -> 0xfffffff798bdb620
+IOG flags 0x3 (0x51)
+ACMTRM: initU32FromBootArg: acm_fastsim = 0x1.
+ACMTRM: initU32FromEDTProp: /defaults/insecure_hpr = 0x0 <--- not found.
+ACMTRM: isFastSimTarget: isFastSim = YES.
+AppleCredentialManager: init: inited KE[1] (ready=NO AVP=NO SIM=YES SIMT=YES USESEP=NO) -> true.
+AppleCredentialManager: probe: probed KE[1] (ready=NO) -> true (score=0).
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
+
+MAC Framework successfully initialized
+using 16384 buffer headers and 10240 cluster IO buffer headers
+apfs_module_start:3369: load: com.apple.filesystems.apfs, v3288.60.7, apfs-3288.60.7, 2026/10/30
+ktriage_register_subsystem_strings: set subsystem 7 strings
+AMFI: developer mode is force enabled on this platform
+IcelandUfs: published NativeRamBlock -> 0xfffffff798aa1800
+IOCPUInterruptController: not registry member at registerService()
+Warning: arc4random not implemented
+Warning: arc4random not implemented
+Warning: arc4random not implemented
+AppleARMBootPerf: Error: profile handoff region not found (1)
+AppleARMBootPerf: Error: failed to publish profile data (1)
+AppleARMSFRManifest: Starting
+AppleARMSFRManifest: Error: Failed to open reg-entry /chosen/secure-boot-hashes
+AppleARMSFRManifest: Error: Failed to find property boot-manifest-hash
+AppleARMSFRManifest: Error: Failed to find manifest hash
+AppleARMSFRManifest: Error: Failed to locate manifest information
+AppleARMSFRManifest: Error: Failed to find entry /chosen/iBoot
+AppleARMSFRManifest: Error: Failed to publish sfr manifest
+AppleCredentialManager: start: starting KE[1] (ready=NO) -> true.
+AppleCredentialManager: initImpl: called, KE[1].
+ACM: Env_SetVariableWithParams: set var[6] len=1 <00>.
+ACM: InitCredentialEngine: Global credential set created, CS[20].
+ACM: Env_SetVariableWithParams: set var[5] len=1 <00>.
+ACM: Env_SetVariableWithParams: set var[23] len=1 <01>.
+ACM: Env_SetVariableWithParams: set var[24] len=22 <4f637420333020323032362c2030313a32333a323300>.
+ACM: Env_SetDataProvider: data provider *set* for var[25].
+ACM: Env_SetDataProvider: data provider *set* for var[27].
+ACM: Env_SetDataProvider: data provider *set* for var[36].
+ACM: Env_SetDataProvider: data provider *set* for var[69].
+ACM: Env_SetDataProvider: data provider *set* for var[75].
+ACM: Env_SetDataProvider: data provider *set* for var[22].
+ACM: Env_SetDataProvider: data provider *set* for var[29].
+ACM: Env_SetVariableWithParams: set var[7] len=1 <00>.
+ACM: Env_SetVariableWithParams: set var[26] len=1 <00>.
+ACM: Env_SetVariableWithParams: set var[33] len=1 <01>.
+ACM: Env_SetVariableWithParams: set var[34] len=1 <00>.
+ACM: Env_SetDataProvider: data provider *set* for var[47].
+ACM: SEPControl_SetCallback: ACM control provider *set* for control code[4].
+ACMFirstResponderKernelService: init: called, .
+ACM: init: called, .
+ACMTRM-S: init: called, starting PersistentStore service.
+ACMTRM-A: init: called, starting TRM Analytics service.
+ACMTRM-C: init: called, starting AccessoryCache service.
+ACMTRM: init: called, starting TRM service [BUILT: Oct 30 2026, 01:23:00].
+ACMTRM: initU32FromBootArg: trm_default = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_enabled = 0xffffffff <--- not found.
+ACMTRM: initU32FromEDTProp: /defaults/trm-enabled = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_unification = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_all_policy_modes = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_base_system = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: hidrm_default = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: hidrm_enabled = 0xffffffff <--- not found.
+ACMTRM: initU32FromEDTProp: /defaults/hidrm-enabled = 0xffffffff <--- not found.
+ACMTRM: initU32FromEDTProp: /options/stress-rack = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_change_policy_mode = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_profile = 0xffffffff <--- not found.
+ACMTRM: initU32FromEDTProp: /defaults/trm-profile = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_analytics_period = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_acc_cache_size = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_acc_cache_expiration = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_relaxed_period_timeout = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_unlocked_period_timeout = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: usb_standard_mode_timeout = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_policy_timeout = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: usb_standard_mode_lock_timeout = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_grace_period_timeout = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: trm_keep_enabled_during_apple_setup = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: itrm_hyst_period_timeout = 0xffffffff <--- not found.
+ACMTRM: initU32FromBootArg: itrm_grace_period_timeout = 0xffffffff <--- not found.
+ACMTRM: _disableBy: [TRM ENABLED=YES] (mask=0, DISABLED BY: Def=N* Arg=N HW=N DT=N Env=N Ext=N Dev=N SEP=N SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM: _disableBy: [TRM ENABLED=YES] (mask=0, DISABLED BY: Def=N Arg=N* HW=N DT=N Env=N Ext=N Dev=N SEP=N SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=10, DISABLED BY: Def=N Arg=N HW=N DT=Y* Env=N Ext=N Dev=N SEP=N SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+AssertMacros: data (value: 0x0), 'disable-transport-rm' property not found, file: /AppleInternal/Library/BuildRoots/4~Cb4ougBP0kvqmUmX8SxtXVBi3slopXiTpJ_DEio/Library/Caches/com.apple.xbs/TemporaryDirectory.2cdWJY/Sources/AppleCredentialManager/AppleCredenACMTRM: _loadDisabledByOSEnvironment: disabled by OSEnvironment: NO.
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=10, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N* Ext=N Dev=N SEP=N SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM: initU32FromEDTProp: /chosen/sepfw-load-at-boot = 0x0 <--- not found.
+ACMTRM: isSEPAvailable: isSEPAvailable = NO.
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N Ext=N Dev=N SEP=Y* SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N Ext=N Dev=N SEP=Y SR=N* | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N* DT=Y Env=N Ext=N Dev=N SEP=Y SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+AssertMacros: data (value: 0x0), 'external-boot' property not found, file: /AppleInternal/Library/BuildRoots/4~Cb4ougBP0kvqmUmX8SxtXVBi3slopXiTpJ_DEio/Library/Caches/com.apple.xbs/TemporaryDirectory.2cdWJY/Sources/AppleCredentialManager/AppleCredentialManACMTRM: _loadDisabledByExternalBoot: disabled by ExternalBoot: NO.
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N Ext=N* Dev=N SEP=Y SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM: prop___set: TRM_PolicyTimeout = 604800.
+ACMTRM: prop___set: TRM_PolicyReason = Unrestricted(0).
+ACMTRM: prop___set: G/PolicyReason = Unrestricted(0).
+ACMTRM: prop___set: TRM_RelaxedPeriodTimeout = 259200.
+ACMTRM: prop___set: TRM_UnlockedPeriodTimeout = 86400.
+ACMTRM: prop___set: HIDRM_PolicyEnabled = No(0).
+ACMTRM: prop___set: I/PolicyReason = Unrestricted(0).
+ACMTRM: prop___set: TRMDomain_Generic = 1.
+ACMTRM: _mapAndPublish: ---> TRM state changed (4/1/0) while LOCKED(1), TRM: 604800/U(0) 4294967295/-(255) M=255/4294967295/4294967295 ---(255)/---(255) L=255 BS=255 R=255 RP=259200/255 UP=86400/255, RAW: U(0) -(255).
+ACMTRM: _mapAndPublish: ---> HIDRM state changed (1) while LOCKED(1), enabled=0 E=255/255.
+ACMLockdownModeKernelService: init: called, .
+ACMLockdownModeKernelService: init: returning, result = true.
+AppleCredentialManager: initImpl: KE[1] INITED.
+AppleCredentialManager: initImpl: returning, KE[1] -> true.
+AppleCredentialManager: startImpl: called, KE[1].
+ACM: TRMAccCache_SetupEmpty: called, cacheSize=48 expiration=2592000.
+ACMTRM: start: security.mac.acm.root_pivot_occurred sysctl registered.
+ACMLockdownModeKernelService: start: called, .
+ACMLockdownModeKernelService: start: returning, result = true.
+AppleCredentialManager: startImpl: initializing power management.
+AppleCredentialManager: startImpl: will join SEPManager's PM tree in getSEPEndpoint().
+AppleCredentialManager: startImpl: registering notifications.
+AMFI: finished: 1 1
+AppleCredentialManager: startImpl: KE[1] STARTED.
+AppleCredentialManager: startImpl: returning, KE[1] -> true.
+AppleCredentialManager: start: started KE[1] (ready=YES) -> true.
+virtual bool CoreAnalyticsHub::start(IOService *)::150:CoreAnalyticsHub start
+Registered CoreAnalyticsHub functions with xnu.
+virtual bool CoreAnalyticsHub::start(IOService *)::229:CoreAnalyticsHub start completed
+ktriage_register_subsystem_strings: set subsystem 8 strings
+mbinit: done [96 MB total pool size, (64/32) split]
+New aio workqueue implementation selected
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+OSKext: class registration waited for a kext load (1)
+OSKext: class registration waited for a kext load (2)
+SoftwareAES: IOAESAccelerator registered
+iceland-gpu: starting Adreno 840 bring-up (mode=11, gpu-metal=1)
+AppleImage4: magazine[cptx]: magazine data cannot be written: 30
+AppleImage4: magazine[zine]: magazine write failed; may be expected: 30
+[System Event] [1082620228] [INFO] [Subsystem: nvram] [Event: sync] triggered
+IONVRAMCHRPHandler.cpp:serializeVariables:633 - No _nvramController
+IONVRAMCHRPHandler.cpp:sync:928 - serializeVariables failed, ret=0xe00002d8[System Event] [1082620647] [INFO] [Subsystem: nvram] [Event: sync] completed with ret=e00002d8
+com.apple.AppleFSCompressionTypeDataless kmod start
+com.apple.AppleFSCompressionTypeZlib kmod start
+com.apple.AppleFSCompressionTypeDataless load succeeded
+com.apple.AppleFSCompressionTypeZlib load succeeded
+Setting up notifier for CoreAnalyticsHub
+calling mpo_policy_init for ASP
+calling mpo_policy_initbsd for ASP
+ASP: NVRAM pointer initialized
+ASP: No recovery key set
+Security policy loaded: Apple System Policy (ASP)
+apfs_sysctl_register:1328: done registering sysctls.
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+cryptoAlloc:629: Using 64 buffers with size 16384, 512 buffers size 65536
+swcrypto_threadpool_init:1130: Starting ThreadPool
+swcrypto_threadpool_init:1152: 4 threads would be used for the ThreadPool
+specread_work_queue_init:155: number of threads used for specread work queue 3
+dev_init:296: disk0 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk0 device_handle block size 4096 block count 712192 features 0 internal 
+dev_init:296: disk3 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk3 device_handle block size 4096 block count 33554432 features 0 internal 
+nx_mount:1181: disk3 initializing cache w/hash_size 8192 and cache size 27648
+nx_mount:1181: disk0 initializing cache w/hash_size 2048 and cache size 7168
+dev_init:296: disk2 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk2 device_handle block size 4096 block count 3538432 features 0 internal 
+nx_mount:1181: disk2 initializing cache w/hash_size 8192 and cache size 27648
+dev_init:296: disk1 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk1 device_handle block size 4096 block count 13312 features 0 internal 
+nx_mount:1181: disk1 initializing cache w/hash_size 1024 and cache size 4096
+nx_mount:1506: disk3 checkpoint search: largest xid 12, best xid 12 @ 1
+nx_mount:1533: disk3 stable checkpoint indices: desc 0 data 0
+is_arv_enabled:3538: ================ ARV enabled ================
+import_iboot_forwarded_roothash:3701: importing root hash (basesystem ? 0)...
+apfs_extract_root_hash_arm:13743: could not retrieve system-volume-auth-blob from device tree
+import_iboot_forwarded_roothash:3706: apfs_extract_root_hash_and_manifest failed with error: No such file or directory (2)
+nx_mount:1506: disk1 checkpoint search: largest xid 18, best xid 18 @ 7
+nx_mount:1533: disk1 stable checkpoint indices: desc 6 data 32
+nx_mount:1506: disk0 checkpoint search: largest xid 23, best xid 23 @ 7
+nx_mount:1533: disk0 stable checkpoint indices: desc 6 data 14
+nx_mount:1506: disk2 checkpoint search: largest xid 690, best xid 690 @ 3
+nx_mount:1533: disk2 stable checkpoint indices: desc 2 data 4
+virtual bool IOMobileFramebufferLegacy::start(IOService *)
+iceland-gpu: mode=11 win=0x7f io=0 gcc=ok cc=ok cx=0x82000202 smmu=ok(smr=0,id2=0x00005511) clk=7/0 scm=0
+iceland-gpu: cmddb st=0 found=0xff gmu_ctx=0x0 gmu st=0 ph=8 ver=0x50030027 fw=0x00000100(32) hfi=0x00000001(1)
+iceland-gpu: hfi step=9 oob=1(2) pwr=0x00000003->0x00000000 gx_polls=1 rbbm=0x00000001
+iceland-gpu: hw wr=278 io=0 rb=62/63 bad=108f00=00028040/00028046 slices=0x00000007 fuse=0x000000fc/0x00000007
+iceland-gpu: ctx st=0x0 step=5 actlr=0x3->0x301 views=6 sqe_bad=0 aqe_bad=0 zap stage=9 init=0 mem=0 auth=0
+iceland-gpu: run s=10 ring=0x0 cp=0x0/0 wr=0(0x5e9a8400) sec=0 irq=0x0(1->2,seen=0x00100000) tmr=0x0(1129065641->1129277016)
+iceland-gpu: pub=0x0 va=48b/36b chip=0x44050a31 rounds=4/4 ok=34/34 err=0x0@0 open=2/2 st=0x00000001 int=0x00000000 fsr=0x400
+iceland-gpu: AGXAccelerator published (IOAccelerator, MetalPluginName=NativeAdrenoMetal, chip_id=0x44050a31)
+IOMFB: driver commit: 
+virtual bool IOMobileFramebufferLegacy::start(IOService *): provider was not AppleARMIODevice.
+iceland-adsp: starting SM8850P ADSP probe (mode=2)
+iceland-hid: IOHIDFamily load status=0x0
+iceland-hid: NativeHidInput (kbd/consumer) started=1
+iceland-hid: NativeHidTouch (10-finger digitizer) started=1
+iceland-adsp: survey smem_part=0 items=0x10c rsc_drv=0x00040300 lcx=0x30030 lmx=0x30040
+iceland-adsp: GLINK ready desc=0x19d030 tx=0x19d060(16384) rx=0x0(0)
+iceland-fb: default surface 0xfffffff6fef9d810 status 0x0 valid 1 3392x2400 stride 13568 bytes 32563200
+NativeLegacyDisplay: display object not attached (kext 0)
+iceland-fb: NativeLegacyDisplay published (3392x2400 @ 0xfc800000, bytes=32563200, scale=2)
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+skip attaching fsw to lo0 using legacy TX model
+Waiting on <dict ID="0"><key>IOProviderClass</key><string ID="1">IOMedia</string><key>IOPropertyMatch</key><dict ID="2"><key>UUID</key><string ID="3">84581E99-85BE-4957-AC53-2947E887B3E4</string></dict></dict>
+Got boot device = IOService:/NativeUfs/IcelandUfsWindow/IOBlockStorageDriver/UniXNU-Iceland Iceland UFS OS Media/AppleAPFSContainerScheme/AppleAPFSMedia/AppleAPFSContainer/Macintosh HD@1
+BSD root: disk7s1, major 1, minor 11
+spec_open : si_devbsdunit initialized to (2), throttle_mask is (0x84), isssd is (1)
+bufattr_get_apfs:8758: Volume not mounted
+disk7s1: device is not readable.
+hfs_mountfs: buf_meta_bread failed with 13
+hfs_mount: hfs_mountfs returned error=13 for device unknown-dev
+hfs_mountroot failed: 13
+apfs_vfsop_mountroot:3156: apfs: mountroot called!
+spec_open : si_devbsdunit initialized to (2), throttle_mask is (0x84), isssd is (1)
+dev_init:296: disk7 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk7 device_handle block size 4096 block count 3538432 features 0 internal solidstate
+nx_mount:1181: disk7 initializing cache w/hash_size 8192 and cache size 27648
+nx_mount:1506: disk7 checkpoint search: largest xid 690, best xid 690 @ 3
+nx_mount:1533: disk7 stable checkpoint indices: desc 2 data 4
+er_state_obj_get_for_recovery:8480: disk7s1 No ER state object for volume Macintosh HD - rolling is not happening, nothing to recover.
+fs_lookup_root_snapshot_name:375: disk7s1 failed to get root-snapshot-name from DT
+apfs_find_named_root_snapshot_xid:2153: disk7s1 failed to retrieve default root snapshot xid: No such file or directory (2)
+apfs_find_named_root_snapshot_xid:2191: disk7s1 The global payload bytes pointer is NULL
+apfs_vfsop_mount:2914: disk7s1 failed to find named root snapshot: Need authenticator (81)
+apfs_log_op_with_proc:3290: disk7s1 mounting volume Macintosh HD, requested by: kernel_task (pid 0); parent: kernel_task (pid 0)
+handle_mount:893: disk7s1 vol-uuid: 84581E99-85BE-4957-AC53-2947E887B3E4 block size: 4096 block count: 3538432 (unencrypted; flags: 0x1; features: 1.0.12)
+handle_mount:906: disk7s1 setting dev block size to 4096 from 512
+nx_volume_group_update:712: disk7s1 Volume Macintosh HD is not in a volume group
+apfs_log_op_with_proc:3290: disk7s1 mount-complete volume Macintosh HD, requested by: kernel_task (pid 0); parent: kernel_task (pid 0)
+is_root_hash_authentication_required_osx:445: disk7s1 Release kext with internal build: 0, ARV disabled: 1, booting xid: 0
+is_root_hash_authentication_required:611: disk7s1 Root Volume, root hash authentication is required
+No POST boot-arg set.
+vm: Demand swap-in transient I/O priority disabled
+IcelandUfs: volume_device(6678E466-2F88-4C56-9408-DC7361BAA0BA) -> /dev/disk6s1 (dev=0x1000009) after 0 ms
+vm: initializing swap
+vm: starting swapout thread
+vm: starting swapfile creation thread
+vm: starting swapfile GC thread
+VM Swap Subsystem is ON
+spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x41), isssd is (1)
+spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x41), isssd is (1)
+dev_init:296: disk6 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk6 device_handle block size 4096 block count 712192 features 0 internal solidstate
+nx_mount:1181: disk6 initializing cache w/hash_size 2048 and cache size 7168
+nx_mount:1506: disk6 checkpoint search: largest xid 23, best xid 23 @ 7
+nx_mount:1533: disk6 stable checkpoint indices: desc 6 data 14
+er_state_obj_get_for_recovery:8480: disk6s1 No ER state object for volume FizzSeedUpdate26C5035r.arm64eSystemCryptex - rolling is not happening, nothing to recover.
+apfs_log_op_with_proc:3290: disk6s1 mounting volume FizzSeedUpdate26C5035r.arm64eSystemCryptex, requested by: init (pid 1); parent: kernel_task (pid 0)
+iceland-touch: starting NT36536 bring-up (stage=4, fw=258176 bytes)
+iceland-usb: starting SM8850P DWC3 USB-C direct bring-up
+iceland-audio: starting SM8850P Audio + 6x TFA98xx + ShengAudioService (mode=3)
+iceland-usb: gcc gdsc=(1,1) clks=(1,1,1) gdsc39004=0xfa22f800 mst39018=0x08000001
+iceland-usb: takeover GSNPSID=0x33313130 GHWPARAMS0=0x4020400a DSTS=0x00d2ce8c orient_gpio60=0
+iceland-usb: AppleUSBXDCI kext load=0x0
+OSKext: class registration waited for a kext load (3)
+iceland-audio: ShengAudio IOKit service published postRc=0 (48kHz stereo HAL ready)
+iceland-audio: QUP I2C clocks qup1_se0=1 qup4_se3=1
+iceland-usb: AppleUSBXHCI kext load=0x0
+QcomDwc3Xdci@: IOUSBDeviceController::prepareDefaults: model Mac version 17.11
+QcomDwc3Xdci@0: IOUSBDeviceController::initSpeedOverride: _speedOverride = (-1).
+iceland-usb: AppleUSBXDCI start=1 stage=10
+iceland-usb: READY stage=12 GSNPSID=0x33313130 irqs=0
+iceland-usb: device role active cable(true)=0x8
+iceland-wifi: starting SM8850P PCIe0 + Peach WCN786x (17cb:110e) probe (mode=2)
+iceland-wifi: stage1 vote08=0x427c0200 vote00=0x00e1a17f gdsc=0x0222f801 halts=(88000000,88000000,88000000) wlan16=0x100 perst102=0x100 clkreq103=0x301
+iceland-wifi: stage2 gdsc=0xfa22f800 phyGdsc=0xfa222800 clksOn=1 pipeOn=1 pipeHalt=0x08000000 pipeMux=0x00000002
+iceland-gpu: live t=3s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+iceland-bt: starting SM8850P QUP3 SE5 HS-UART + QcaBluetooth (/dev/cu.BLTH, mode=2)
+iceland-bt: /dev/cu.BLTH registered rc=0
+iceland-bt: stage1 vote=0xa3c06f00 pin24=0x00000001 pin27=0x00000001
+iceland-bt: stage2 QUP3 SE5 UART PIO ready fw=0x00000206 proto=2
+iceland-bt: HCI_Reset probe rx=0 bytes (first=00 00 00)
+[bluetooth tty] power=1 error=0 firmware=wcn786x-brhbtfw20 speed=115200
+iceland-wifi: DONE stg=15 rc=0x012317cb phy=0x00000000 link=0 dbg0=0x00000000 dbg1=0x08200000 lnk=0x10110008 ep=0xffffffff
+iceland-touch: stage1 vote=0x00006f00 dfsr=0x00000021 pin48=0x00000801 pin158=0x00000001 dfs0=19200000 dfs1=32000000
+iceland-touch: stage2 clkOk=1 pin48=0x00001884 pin51=0x00001884 geni_info rc=0 proto=1 fw=0x102 fifo=32x32 ifdis=0x0 qup=0x40030000
+iceland-touch: stage3 spi setup/clk rc=0 level=1 sclk=32000000 actual=4000000 os=1
+iceland-touch: stage3 nvt_identify rc=0 id=15 0e 00 23 65 03 cascade=1 map=NT36536-cascade
+iceland-touch: stage4 fw_parse rc=0 parts=4 casc2=1 ilm=0x1e013 dlm=0x1599f
+iceland-touch: stage4 fw_download rc=0 att=1 stg=8 polls=1 crcf=0x00 ilm=68d95ad2/68d95ad2 dlm=d654612f/d654612f rst=a0 evbuf=0x130900
+iceland-touch: stage4 fw_info rc=0 ver=0x15 type=0x00 prot=0x3c PID=0x01f1 max=33920x24000 txrx=60x40
+iceland-touch: READY scanning (irq_pin158=1, PID=0x01f1, ver=0x15)
+iceland-gpu: live t=6s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+iceland-audio: 6x TFA98xx probe mask=0x3f revs=9866,9866,9866,9866,9866,9866
+handle_mount:893: disk6s1 vol-uuid: 6678E466-2F88-4C56-9408-DC7361BAA0BA block size: 4096 block count: 712192 (unencrypted; flags: 0x1; features: 21.0.2)
+handle_mount:906: disk6s1 setting dev block size to 4096 from 512
+nx_volume_group_update:706: disk6s1 Volume FizzSeedUpdate26C5035r.arm64eSystemCryptex role 0x0 is not a System or Data volume
+apfs_log_op_with_proc:3290: disk6s1 mount-complete volume FizzSeedUpdate26C5035r.arm64eSystemCryptex, requested by: init (pid 1); parent: kernel_task (pid 0)
+IcelandUfs: opened persistent Data store at unixnu rel_lba=4264192 (33555457 blocks = 131076 MiB)
+iceland-usb: diag t=5s stg=12 irqs=0 pwrOn=0 DSTS=0x00d3aedc DALEPENA=0x0000000f GEVNT=0x00000000
+IOKit busy 1: K114cAP(IOPlatformExpertDevice,1,m)
+spec_open : si_devbsdunit initialized to (3), throttle_mask is (0x18), isssd is (1)
+spec_open : si_devbsdunit initialized to (3), throttle_mask is (0x18), isssd is (1)
+dev_init:296: disk4 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk4 device_handle block size 4096 block count 33554432 features 0 internal solidstate
+nx_mount:1181: disk4 initializing cache w/hash_size 8192 and cache size 27648
+nx_mount:1506: disk4 checkpoint search: largest xid 4120, best xid 4120 @ 97
+nx_mount:1508: disk4 reloading after unclean unmount, checkpoint xid 4120, superblock xid 4081
+nx_mount:1533: disk4 stable checkpoint indices: desc 96 data 25961
+spaceman_metazone_init:160: disk4 metazone for device of size 943718 blocks (encrypted: 0-471859 unencrypted: 471859-943718)
+spaceman_fxc_print_stats:475: disk4 smfree 33030745/33554432 table 0/255 blocks 0 0:0:0 0.00% range 0:0 0.00% scans 0
+er_state_obj_get_for_recovery:8480: disk4s1 No ER state object for volume Data - rolling is not happening, nothing to recover.
+apfs_log_op_with_proc:3290: disk4s1 mounting volume Data, requested by: init (pid 1); parent: kernel_task (pid 0)
+handle_mount:893: disk4s1 vol-uuid: 0D5A03BA-A045-4978-B6C0-F38FEBD8EC96 block size: 4096 block count: 33554432 (unencrypted; flags: 0x1; features: 1.0.2)
+handle_mount:906: disk4s1 setting dev block size to 4096 from 512
+nx_volume_group_update:706: disk4s1 Volume Data role 0x0 is not a System or Data volume
+apfs_log_op_with_proc:3290: disk4s1 mount-complete volume Data, requested by: init (pid 1); parent: kernel_task (pid 0)
+owner Data: firmlink /AppleInternal -> /System/Volumes/Data/AppleInternal not set: 2
+owner Data: 18 firmlinks set, 1 skipped, status 0
+owner Data: /System/Volumes/Hardware -> /private/var/db/hardware-volume: 0
+owner Data: /System/Volumes/VM -> /private/var/vm: 0
+owner Data: cryptex view stage 5, status 0
+IcelandUfs: volume_device(F2AEA010-C8EB-4AF8-92A9-4B90781CD668) -> /dev/disk5s1 (dev=0x1000007) after 0 ms
+spec_open : si_devbsdunit initialized to (1), throttle_mask is (0x22), isssd is (1)
+spec_open : si_devbsdunit initialized to (1), throttle_mask is (0x22), isssd is (1)
+dev_init:296: disk5 device accelerated crypto: 0 (compiled @ Oct 30 2026 01:13:02)
+dev_init:299: disk5 device_handle block size 4096 block count 13312 features 0 internal solidstate
+nx_mount:1181: disk5 initializing cache w/hash_size 1024 and cache size 4096
+nx_mount:1506: disk5 checkpoint search: largest xid 18, best xid 18 @ 7
+nx_mount:1533: disk5 stable checkpoint indices: desc 6 data 32
+er_state_obj_get_for_recovery:8480: disk5s1 No ER state object for volume AppCryptex - rolling is not happening, nothing to recover.
+apfs_log_op_with_proc:3290: disk5s1 mounting volume AppCryptex, requested by: init (pid 1); parent: kernel_task (pid 0)
+handle_mount:893: disk5s1 vol-uuid: F2AEA010-C8EB-4AF8-92A9-4B90781CD668 block size: 4096 block count: 13312 (unencrypted; flags: 0x1; features: 21.0.2)
+handle_mount:906: disk5s1 setting dev block size to 4096 from 512
+nx_volume_group_update:706: disk5s1 Volume AppCryptex role 0x0 is not a System or Data volume
+apfs_log_op_with_proc:3290: disk5s1 mount-complete volume AppCryptex, requested by: init (pid 1); parent: kernel_task (pid 0)
+owner Data: App cryptex /dev/disk5s1 stage 5, status 0
+owner Data: GPU bundles over /System/Library/Extensions: 0, /Library/GPUBundles covered: 0
+owner Data: GPU shader cache /private/var/tmp/NativeAdrenoMetal.cache shown at /Library/GPUBundles/NativeAdrenoMetal.cache: step 4, 0
+owner Data: GPU addon 10 files, 0 written, 10 same, 0 failed (0); GPUBundles stage 5, status 0, protected 12 (0)
+owner Data: addon /private/var/ngpu/sbin over /usr/sbin: 0
+owner Data: apfs_boot_util shim stage 5, status 0
+owner Data: GPU addon memory release -2
+load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
+load_init_program: attempting to load /sbin/launchd
+exit: pid 1 init status 0
+exec: pid 1 launchd
+exit: pid 1 init status 0
+shared_region: 0x7e4d6e4724a2d9d3 [1(launchd)] check_np(0x16ee518e8) vm_shared_region_start_address() returned 0x1
+shared_region: 0x7e4d6e4724a2d9d3 [1(launchd)] check_np(0x16ee50f48) vm_shared_region_start_address() returned 0x1
+dyld[1]: result from check_np(): -1, errno 12
+ASP: AMFI pointer initialized
+launchd[1] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dc333. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+dyld[1]: dyld cache mapped system-wide: development, auth GOTs: mapped
+dyld[1]: dyld: simulator status (/ rw: false; kernel: false, platform: false; pthread: false
+com.apple.xpc.launchd|2026-11-30 14:48:07.778333 <Notice>: boot-mode set by sysctl: main
+com.apple.xpc.launchd|2026-11-30 14:48:07.835264 <Notice>: hello, launchd UUID: 96360FC3-2FDE-3EEE-A403-7DFCA7B44AC3
+com.apple.xpc.launchd|2026-11-30 14:48:07.835305 <Notice>: Darwin Bootstrapper Version 7.0.0: Thu Oct 29 00:42:45 PDT 2026; root:libxpc_executables-3298.60.14~78/launchd/RELEASE_ARM64E
+com.apple.xpc.launchd|2026-11-30 14:48:07.835385 <Notice>: boot-args = opd2513-ufs-test=0 timebase-hz=19200000 offline-apfs-load=1 offline-mobile-graphics-load=1 offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-unit-scale=2 offline-legacy-pm=1 offline-legacy-validate=1 offline-legacy-transfer=1 offline-legacy-cpu-present=1 offline-legacy-phase=4 offline-key-events=1 aks=1 ethernet=1 fb-half=2 fb-gpu=1 fb-bgra=1 no-lc=1 ca-triple-buffer=1 ca-free-wakeup=1 ci-mps=0 vsync=60 stderr-log=1 kt_fixed_zones=120 -no_slto_panic smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 iceland-gpu=11 gpu-metal=1 gpu-addon=1 gpu-bundle-system=1 offline-hid-input=1 touch-hid=1 touch=4 usb=2 adsp=2 audio=3 wifi=2 bt=2 opd2513-auto-reboot=125 -v serial=3 debug=0x14e vc-text=1 exec-log=1 boot-progress=2 timebase-user=1 acm_fastsim=1 apfs-boot-shim=1 cs-lazy=1 boot-payload-release=1 use_ciceland-gpu: live t=9s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+ontiguous_hint=0 interrupt-masked-debug-mode=0 opd2513-panic-reboot=1
+com.apple.xpc.launchd|2026-11-30 14:48:07.835430 <Notice>: System Integrity Protection is engaged.
+com.apple.xpc.launchd|2026-11-30 14:48:07.837336 (system) <Notice>: entering ondemand mode
+com.apple.xpc.launchd|2026-11-30 14:48:07.837596 (system) <Notice>: created
+skip attaching fsw to lo0 using legacy TX model
+com.apple.xpc.launchd|2026-11-30 14:48:10.931432 (exclaves-boot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:10.931721 (fsck) <Notice>: Doing boot task
+iceland-gpu: live t=12s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+exec: pid 2 fsck
+fsck[2] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dc223. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+AMFI: [non-fatal] unable to accelerate context: com.apple.fsck_apfs | 2
+exec: pid 3 fsck_apfs
+exit: pid 3 fsck status 0
+fsck_apfs[3] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD sh[opd2513] exit pid=3 name=fsck_apfs status=0
+ared region in VM m[opd2513] exit pid=2 name=fsck status=0
+ap 0x7e4d6e45be5dcdd3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[opd2513] exit pid=4 name=apfs_boot_util status=0
+[opd2513] exit pid=5 name=seputil status=0
+** Checking the container superblock.
+[opd2513] exit pid=7 name=apfs_boot_util status=0
+   Checking the checkpoint with transaction ID 23.
+** Checking the object map.
+** Checking volume /dev/rdisk6s1.
+** Checking the APFS volume superblock.
+   The volume FizzSeedUpdate26C5035r.arm64eSystemCryptex was formatted by newfs_apfs (2332.120.31.100.1) and last modified by apfs_sealvolume (3288.60.7).
+** QUICKCHECK ONLY; FILESYSTEM CLEAN
+exit: pid 3 fsck_apfs status 0
+exit: pid 2 fsck status 0
+com.apple.xpc.launchd|2026-11-30 14:48:12.355476 (mount-phase-1) <Notice>: Doing boot task
+exec: pid 4 mount
+mount[4] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dc223. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 4 apfs_boot_util
+exit: pid 4 mount status 0
+ASP: port is not ready for callouts (pid 4)
+ASP: Security policy would not allow process: 4, /System/Library/Filesystems/apfs.fs/Contents/Resources/apfs_boot_util
+apfs_boot_util[4] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dc113. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+apfs_boot_util (iceland owner): Data mounted by kernel; skipping role volumes
+exit: pid 4 apfs_boot_util status 0
+com.apple.xpc.launchd|2026-11-30 14:48:12.404950 (data-protection) <Notice>: Doing boot task
+exec: pid 5 seputil
+seputil[5] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dcdd3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+init_data_protection: No SEP present on this device
+exit: pid 5 seputil status 0
+com.apple.xpc.launchd|2026-11-30 14:48:12.428351 (detect-installed-roots) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:12.428508 <Notice>: No cookie from system volume
+com.apple.xpc.launchd|2026-11-30 14:48:12.428590 <Notice>: No cookie: /System/Volumes/Preboot/3687096DE1C1A31F5B00A0103B44B35673597732B0318B1B4A3094C27A14497F9A00C01DF106585752382B9B8A424E21/.roots-installed
+com.apple.xpc.launchd|2026-11-30 14:48:12.428669 <Notice>: No cookie: /System/Volumes/iSCPreboot/3687096DE1C1A31F5B00A0103B44B35673597732B0318B1B4A3094C27A14497F9A00C01DF106585752382B9B8A424E21/.roots-installed
+com.apple.xpc.launchd|2026-11-30 14:48:12.428705 (select-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:12.428747 <Notice>: Boot mode forced.
+com.apple.xpc.launchd|2026-11-30 14:48:12.428760 (commit-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:12.428798 <Notice>: boot-mode committed: main
+com.apple.xpc.launchd|2026-11-30 14:48:12.428816 (auto-pivot-root) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:12.428839 (allow-non-platform-code) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:12.428850 <Notice>: allowing non-platform code now
+com.apple.xpc.launchd|2026-11-30 14:48:12.428878 (restore-datapartition) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:12.429446 (restore-datapartition) <Notice>: optional boot task not present
+exit: pid 6 launchd status 0x1
+com.apple.xpc.launchd|2026-11-30 14:48:12.429476 (mount-phase-2) <Notice>: Doing boot task
+exec: pid 7 mount
+mount[7] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dcdd3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 7 apfs_boot_util
+exit: pid 7 mount status 0
+ASP: port is not ready for callouts (pid 7)
+ASP: Security policy would not allow process: 7, /System/Library/Filesystems/apfs.fs/Contents/Resources/apfs_boot_util
+apfs_boot_util (iceland owner): Data mounted by kernel; skipping role volumes
+exit: pid 7 apfs_boot_util status 0
+com.apple.xpc.launchd|2026-11-30 14:48:12.448298 (enable-swap) <Notice>: Doing boot task
+iceland-usb: diag t=10s stg=12 irqs=0 pwrOn=0 DSTS=0x00d2068c DALEPENA=0x0000000f GEVNT=0x00000000
+iceland-gpu: live t=15s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+com.apple.xpc.launchd|2026-11-30 14:48:12.448353 <Notice>: swap enabled
+com.apple.xpc.launchd|2026-11-30 14:48:12.448388 (sandbox-enable-root-translation) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:12.448784 (init-with-data-volume) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:12.473832 (deferred_install) <Notice>: Doexit: pid 8 launchd status 0x1
+ing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:16.412785 (deferred_install) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-30 14:48:16.412829 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
+exec: pid 9 MobileAssetEarly
+com.apple.xpc.launchd|2026-11-30 14:48:16.799819 (fips) <Notice>: Doing boot task
+exec: pid 10 cc_fips_test
+About to call the FIPS_POST function in the corecrypto.dylib
+iceland-gpu: live t=18s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+14:48:16:862: [MobileAssetEarlyBootTask]: ============================Running after reboot============================
+Tracing: disabled
+14:48:17:228: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from previous boot session
+FIPSPOST_USER [1479650006] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple silicon, User, Software, SL1, N/A]
+14:48:17:360: [MobileAssetEarlyBootTask]: Attempting to graft secure assets from last boot session
+
+FIPSPOST_USER [1482767078] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_hmac
+14:48:17:597: [MobileAssetEarlyBootTask]: Unable to determine boot plist from previous boot. Skipping grafting: (null)
+
+FIPSPOST_USER [1487195494] fipspost_run_post:107: PASSED: (2 ms) - fipspost_post_integrity
+iceland-usb: diag t=15s stg=12 irqs=0 pwrOn=0 DSTS=0x00d2e60c DALEPENA=0x0000000f GEVNT=0x00000000
+14:48:17:811: [MobileAssetEarlyBootTask]: Failed to graft secure assets from previous boot session
+FIPSPOST_USER [1492943969] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_indicator
+14:48:18:046: [MobileAssetEarlyBootTask]: ============================Run completed============================
+FI[opd2513] exit pid=9 name=MobileAssetEarly status=0
+PSPOST_USER [1495958099] fipspost_run_post:107: PASSED: (0 ms) - fipspost_postexit: pid 9 MobileAssetEarly status 0
+_aes_ecb
+FIPSPOST_USER [1500503796] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cbc
+FIPSPOST_USER [1502140936] fipspost_run_post:107: PASSED: (3 ms) - fipspost_post_rsa_sig
+FIPSPOST_USER [1503862260] fipspost_run_post:107: PASSED: (8 ms) - fipspost_post_ecdsa
+FIPSPOST_USER [1505421944] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_ecdh
+FIPSPOST_USER [1506965634] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
+FIPSPOST_USER [1508507738] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
+FIPSPOST_USER [1510038650] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
+FIPSPOST_USER [1511562212] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
+FIPSPOST_USER [1513388677] fipspost_run_post:107: PASSED: (16 ms) - fipspost_post_pbkdf
+FIPSPOST_USER [1514889586] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
+FIPSPOST_USER [1516382644] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
+FIPSPOST_USER [1517861777] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
+FIPSPOST_USER [1519341251] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
+FIPSPOST_USER [1520807270] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
+FIPSPOST_USER [1522494948] fipspost_run_post:107: PASSED: (11 ms) - fipspost_post_ffdh
+FIPSPOST_USER [1524087308] fipspost_run_post:107: PASSED: (7 ms) - fipspost_post_rsa_enc_dec
+FIPSPOST_USER [1525543063] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
+FIPSPOST_USER [1527025273] fipspost_run_post:107: PASSED: (1 ms) - fipspost_post_mlkem
+FIPSPOST_USER [1528669751] fipspost_run_post:107: PASSED: (10 ms) - fipspost_post_mldsa
+FIPSPOST_USER [1530107661] fipspost_post:229: all tests PASSED (2628 ms)
+Returned from calling the FIPS_POST function in the corecrypto.dylib: result = true
+iceland-gpu: live t=21s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+[opd2513] exit pid=10 name=cc_fips_test status=0
+exit: pid 10 cc_fips_test status 0
+com.apple.xpc.launchd|2026-11-30 14:48:20.197493 (keystore-init) <Notice>: Doing boot task
+exec: pid 11 applekeystored
+applekeystored[11] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dcdd3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[opd2513] exit pid=11 name=applekeystored status=1
+exit: pid 11 applekeystored status 0x100
+com.apple.xpc.launchd|2026-11-30 14:48:21.177142 (cache-start) <Notice>: Doing boot task
+exec: pid 12 BootCacheControl
+BootCacheControl[12] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dc113. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[opd2513] exit pid=12 name=BootCacheControl status=2
+exit: pid 12 BootCacheControl status 0x200
+com.apple.xpc.launchd|2026-11-30 14:48:21.495580 (usermanagerd) <Notice>: Doing boot task
+exec: pid 13 usermanagerd
+usermanagerd[13] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dc223. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+****** IN UMD_INIT ****
+****** DONE UMD_INIT ****
+[opd2513] exit pid=13 name=usermanagerd status=0
+exit: pid 13 usermanagerd status 0
+com.apple.xpc.launchd|2026-11-30 14:48:21.988391 (dirs_cleaner) <Notice>: Doing boot task
+AMFI: [non-fatal] unable to accelerate context: com.apple.dirs_cleaner | 65285
+exec: pid 14 dirs_cleaner
+dirs_cleaner[14] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dc223. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+dc_swap_dirs: renamex_np(/private/var/run, /private/var/dirs_cleaner/NF, RENAME_SWAP) failed with errno=1: Operation not permitted
+authorize_purge:4332: disk4s1 failed to authorize rmdir for ino 9919 (parent 9369): 1 (Operation not permitted)
+[opd2513] exit pid=14 name=dirs_cleaner status=0
+exit: pid 14 dirs_cleaner status 0
+com.apple.xpc.launchd|2026-11-30 14:48:22.553127 (dirs_cleaner-usr) <Notice>: Sk[System Event] [1581141629] [INFO] [Subsystem: launchd] [Event: exclaves-boot] Doing boot task
+[System Event] [1581142239] [INFO] [Subsystem: launchd] [Event: fsck] Doing boot task
+[System Event] [1581142839] [INFO] [Subsystem: launchd] [Event: mount-phase-1] Doing boot task
+[System Event] [1581143352] [INFO] [Subsystem: launchd] [Event: data-protection] Doing boot task
+[System Event] [1581143865] [INFO] [Subsystem: launchd] [Event: detect-installed-roots] Doing boot task
+[System Event] [1581145416] [INFO] [Subsystem: launchd] [Event: select-boot-mode] Doing boot task
+[System Event] [1581146365] [INFO] [Subsystem: launchd] [Event: commit-boot-mode] Doing boot task
+[System Event] [1581147198] [INFO] [Subsystem: launchd] [Event: auto-pivot-root] Doing boot task
+[System Event] [1581147716] [INFO] [Subsystem: launchd] [Event: allow-non-platform-code] Doing boot task
+[System Event] [1581148514] [INFO] [Subsystem: launchd] [Event: restore-datapartition] Doing boot task
+[System Event] [1581149022] [INFO] [Subsystem: launchd] [Event: restore-datapartition] optional boot task not present
+[System Event] [1581149536] [INFO] [Subsystem: launchd] [Event: mount-phase-2] Doing boot task
+[System Event] [1581150033] [INFO] [Subsystem: launchd] [Event: enable-swap] Doing boot task
+[System Event] [1581150822] [INFO] [Subsystem: launchd] [Event: sandbox-enable-root-translation] Doing boot task
+[System Event] [1581151327] [INFO] [Subsystem: launchd] [Event: init-with-data-volume] Doing boot task
+[System Event] [1581151838] [INFO] [Subsystem: launchd] [Event: deferred_install] Doing boot task
+[System Event] [1581152330] [INFO] [Subsystem: launchd] [Event: deferred_install] optional boot task not present
+[System Event] [1581152837] [INFO] [Subsystem: launchd] [Event: MobileAssetEarlyBootTask] Doing boot task
+[System Event] [1581153343] [INFO] [Subsystem: launchd] [Event: fips] Doing boot task
+[System Event] [1581153824] [INFO] [Subsystem: launchd] [Event: keystore-init] Doing boot task
+[System Event] [1581154308] [INFO] [Subsystem: launchd] [Event: cache-start] Doing boot task
+[System Event] [1581154799] [INFO] [Subsystem: launchd] [Event: usermanagerd] Doing boot task
+[System Event] [1581155286] [INFO] [Subsystem: launchd] [Event: dirs_cleaner] Doing boot task
+[System Event] [1581155771] [INFO] [Subsystem: launchd] [Event: dirs_cleaner-usr] Skipping boot-task
+[System Event] [1581163548] [INFO] [Subsystem: launchd] [Event: xpcroleaccountd] Doing boot task
+iceland-usb: diag t=20s stg=12 irqs=0 pwrOn=0 DSTS=0x00d3c55c DALEPENA=0x0000000f GEVNT=0x00000000
+iceland-gpu: live t=24s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+ipping boot-task
+com.apple.xpc.launchd|2026-11-30 14:48:22.553416 <Notice>: launchd logging initialized. name: com.apple.xpc.launchd pid: 1
+com.apple.xpc.launchd|2026-11-30 14:48:22.559308 (xpcroleaccountd) <Notice>: Doing boot task
+exec: pid 15 xpcroleaccountd
+xpcroleaccountd[15] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dcdd3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[opd2513] exit pid=15 name=xpcroleaccountd status=0
+exit: pid 15 xpcroleaccountd status 0
+[System Event] [1626452011] [INFO] [Subsystem: launchd] [Event: init_featureflags] Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:24.918046 (init_featureflags) <Notice>: Doing boot task
+AMFI: [non-fatal] unable to accelerate context: com.apple.init_featureflags | 65285
+exec: pid 16 init_featureflag
+init_featureflag[16] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dc223. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[opd2513] exit pid=16 name=init_featureflag status=0
+exit: pid 16 init_featureflag status 0
+[System Event] [1636014870] [INFO] [Subsystem: launchd] [Event: auearlyboot] Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:25.416122 (auearlyboot) <Notice>: Doing boot task
+exec: pid 17 auearlyboot
+auearlyboot[17] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dcdd3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): Starting Early Boot
+iceland-gpu: live t=27s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+auearlyboot: -[AppleFirmwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoot entries (
+)
+auearlyboot: No Early Boot Accessories
+auearlyboot: -[FudEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
+auearlyboot: -[FudEarlyBoot doFUDEarlyBoot:](): End Early Boot
+auearlyboot: Exitng Early Boot
+[opd2513] exit pid=17 name=auearlyboot status=0
+exit: pid 17 auearlyboot status 0
+[System Event] [1658578395] [INFO] [Subsystem: launchd] [Event: aidearlyboot] Doing boot task
+[opd2513] exit pid=18 name=aidearlyboot status=0
+[opd2513] exit pid=19 name=endpointsecurity status=0
+[opd2513] exit pid=21 name=tzinit status=0
+com.apple.xpc.launchd|2026-11-30 14:48:26.591281 (aidearlyboot) <Notice>: Doing boot task
+[opd2513] exit pid=23 name=dirhelper status=0
+[opd2513] exit pid=24 name=dirhelper status=0
+[opd2513] exit pid=25 name=dirhelper status=0
+[opd2513] exit pid=26 name=dirhelper status=0
+[opd2513] exit pid=27 name=dirhelper status=0
+[opd2513] exit pid=28 name=dirhelper status=0
+[opd2513] exit pid=29 name=dirhelper status=0
+[opd2513] exit pid=30 name=dirhelper status=0
+[opd2513] exit pid=31 name=dirhelper status=0
+[opd2513] exit pid=32 name=dirhelper status=0
+[opd2513] exit pid=33 name=dirhelper status=0
+exec: pid 18 aid[opd2513] exit pid=34 name=dirhelper status=0
+earlyboot
+[opd2513] exit pid=35 name=dirhelper status=0
+[opd2513] exit pid=36 name=dirhelper status=0
+[opd2513] exit pid=37 name=dirhelper status=0
+[opd2513] exit pid=38 name=dirhelper status=0
+[opd2513] exit pid=39 name=dirhelper status=0
+[opd2513] exit pid=40 name=dirhelper status=0
+[opd2513] exit pid=41 name=dirhelper status=0
+[opd2513] exit pid=42 name=dirhelper status=0
+[opd2513] exit pid=43 name=dirhelper status=0
+[opd2513] exit pid=44 name=dirhelper status=0
+[opd2513] exit pid=45 name=dirhelper status=0
+[opd2513] exit pid=46 name=dirhelper status=0
+aidearlyboot: Starting Accessory Firmware Updater Early Boot[opd2513] exit pid=47 name=dirhelper status=0
+
+[opd2513] exit pid=48 name=dirhelper status=0
+[opd2513] exit pid=49 name=dirhelper status=0
+[opd2513] exit pid=50 name=dirhelper status=0
+[opd2513] exit pid=51 name=dirhelper status=0
+[opd2513] exit pid=52 name=dirhelper status=0
+[opd2513] exit pid=53 name=dirhelper status=0
+[opd2513] exit pid=54 name=dirhelper status=0
+[opd2513] exit pid=55 name=dirhelper status=0
+[opd2513] exit pid=56 name=dirhelper status=0
+[opd2513] exit pid=57 name=dirhelper status=0
+[opd2513] exit pid=58 name=dirhelper status=0
+aid[opd2513] exit pid=59 name=dirhelper status=0
+earlyboot: -[AIDEarlyBoot run:](): Starting Early Boot
+[opd2513] exit pid=60 name=dirhelper status=0
+[opd2513] exit pid=61 name=dirhelper status=0
+[opd2513] exit pid=62 name=dirhelper status=0
+[opd2513] exit pid=63 name=dirhelper status=0
+[opd2513] exit pid=64 name=dirhelper status=0
+[opd2513] exit pid=65 name=dirhelper status=0
+[opd2513] exit pid=66 name=dirhelper status=0
+[opd2513] exit pid=67 name=dirhelper status=0
+[opd2513] exit pid=68 name=dirhelper status=0
+[opd2513] exit pid=69 name=dirhelper status=0
+[opd2513] exit pid=70 name=dirhelper status=0
+[opd2513] exit pid=71 name=dirhelper status=0
+aidearlyboot: -[AIDFir[opd2513] exit pid=72 name=dirhelper status=0
+mwareUpdateController getEarlyBootListInternal:]: Pending critical earlyBoo[opd2513] exit pid=73 name=dirhelper status=0
+t entries (
+[opd2513] exit pid=74 name=dirhelper status=0
+[opd2513] exit pid=75 name=dirhelper status=0
+[opd2513] exit pid=76 name=dirhelper status=0
+[opd2513] exit pid=77 name=dirhelper status=0
+[opd2513] exit pid=78 name=dirhelper status=0
+[opd2513] exit pid=79 name=dirhelper status=0
+[opd2513] exit pid=80 name=dirhelper status=0
+[opd2513] exit pid=81 name=dirhelper status=0
+[opd2513] exit pid=82 name=dirhelper status=0
+[opd2513] exit pid=83 name=dirhelper status=0
+[opd2513] exit pid=84 name=dirhelper status=0
+)
+[opd2513] exit pid=85 name=dirhelper status=0
+[opd2513] exit pid=86 name=dirhelper status=0
+[opd2513] exit pid=87 name=dirhelper status=0
+[opd2513] exit pid=22 name=dirhelper status=0
+[opd2513] exit pid=88 name=rootless-init status=0
+[opd2513] exit pid=90 name=systemstats_boot status=0
+aidearlyboot: -[AIDFirmwareUpdateController getEarlyBootList:]_block_inv[opd2513] exit pid=91 name=sysstatuscheock status=1
+ke: Earlyboot List: (
+[opd2513] exit pid=92 name=prng_seedctl status=12
+[opd2513] exit pid=93 name=init_exclavekit status=0
+)
+aidearlyboot: No Early Boot Accessories
+aidearlyboot: -[AIDEarlyBoot calculateTimeTakenForEarlyBootEntries] Time Taken to wait for critical earlyBoot entries: 0.000000 sec
+aidearlyboot: -[AIDEarlyBoot run:](): End Early Boot
+aidearlyboot: Exitng Early Boot
+exit: pid 18 aidearlyboot status 0
+exec: pid 19 endpointsecurity
+[opd2513] exit pid=98 name=BootCacheControl status=2
+endpointsecurityd: Starting early boot task
+endpointsecurityd: Loaded 0 early boot clients from .early_boot.plist
+endpointsecurityd: No need to downcall, there are no early boot clients
+exit: pid 19 endpointsecurity status 0
+exit: pid 20 launchd status 0x1
+AMFI: [non-fatal] unable to accelerate context: com.apple.tzinit | 65285
+exec: pid 21 tzinit
+tzinit: Unable to locate data; resetting to system partition: No such file or directory
+exit: pid 21 tzinit status 0
+exec: pid 22 dirhelper
+exit: pid 23 dirhelper status 0
+exit: pid 24 dirhelper status 0
+exit: pid 25 dirhelper status 0
+exit: pid 26 dirhelper status 0
+exit: pid 27 dirhelper status 0
+exit: pid 28 dirhelper status 0
+exit: pid 29 dirhelper status 0
+exit: pid 30 dirhelper status 0
+exit: pid 31 dirhelper status 0
+exit: pid 32 dirhelper status 0
+exit: pid 33 dirhelper status 0
+exit: pid 34 dirhelper status 0
+exit: pid 35 dirhelper status 0
+exit: pid 36 dirhelper status 0
+exit: pid 37 dirhelper status 0
+exit: pid 38 dirhelper status 0
+exit: pid 39 dirhelper status 0
+exit: pid 40 dirhelper status 0
+exit: pid 41 dirhelper status 0
+exit: pid 42 dirhelper status 0
+exit: pid 43 dirhelper status 0
+exit: pid 44 dirhelper status 0
+exit: pid 45 dirhelper status 0
+exit: pid 46 dirhelper status 0
+exit: pid 47 dirhelper status 0
+exit: pid 48 dirhelper status 0
+exit: pid 49 dirhelper status 0
+exit: pid 50 dirhelper status 0
+exit: pid 51 dirhelper status 0
+exit: pid 52 dirhelper status 0
+exit: pid 53 dirhelper status 0
+exit: pid 54 dirhelper status 0
+exit: pid 55 dirhelper status 0
+exit: pid 56 dirhelper status 0
+exit: pid 57 dirhelper status 0
+exit: pid 58 dirhelper status 0
+exit: pid 59 dirhelper status 0
+exit: pid 60 dirhelper status 0
+exit: pid 61 dirhelper status 0
+exit: pid 62 dirhelper status 0
+exit: pid 63 dirhelper status 0
+exit: pid 64 dirhelper status 0
+exit: pid 65 dirhelper status 0
+exit: pid 66 dirhelper status 0
+exit: pid 67 dirhelper status 0
+exit: pid 68 dirhelper status 0
+exit: pid 69 dirhelper status 0
+exit: pid 70 dirhelper status 0
+exit: pid 71 dirhelper status 0
+exit: pid 72 dirhelper status 0
+exit: pid 73 dirhelper status 0
+exit: pid 74 dirhelper status 0
+exit: pid 75 dirhelper status 0
+exit: pid 76 dirhelper status 0
+exit: pid 77 dirhelper status 0
+exit: pid 78 dirhelper status 0
+exit: pid 79 dirhelper status 0
+exit: pid 80 dirhelper status 0
+exit: pid 81 dirhelper status 0
+exit: pid 82 dirhelper status 0
+exit: pid 83 dirhelper status 0
+exit: pid 84 dirhelper status 0
+exit: pid 85 dirhelper status 0
+exit: pid 86 dirhelper status 0
+exit: pid 87 dirhelper status 0
+exit: pid 22 dirhelper status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.rootless-init | 65285
+exec: pid 88 rootless-init
+exit: pid 88 rootless-init status 0
+exit: pid 89 launchd status 0x1
+exec: pid 90 systemstats_boot
+exit: pid 90 systemstats_boot status 0
+exec: pid 91 sysstatuscheck
+exit: pid 91 sysstatuscheck status 0x100
+AMFI: [non-fatal] unable to accelerate context: com.apple.prng_seedctl | 65285
+exec: pid 92 prng_seedctl
+kern.prng.user_reseed_count: (-1) (2) No such file or directory
+failed to load virtual random: (-147) (-536870212)
+exit: pid 92 prng_seedctl status 0xc00
+AMFI: [non-fatal] unable to accelerate context: com.apple.init_exclavekit | 65285
+exec: pid 93 init_exclavekit
+exit: pid 93 init_exclavekit status 0
+exec: pid 94 xpcproxy
+exec: pid 95 xpcproxy
+exec: pid 96 xpcproxy
+exec: pid 97 xpcproxy
+exec: pid 98 BootCacheControl
+libBootCache: could not insert prefetch tag: 2 No such file or directory
+exit: pid 98 BootCacheControl status 0x200
+exec: pid 99 xpcproxy
+exec: pid 100 xpcproxy
+exec: pid 101 xpcproxy
+exec: pid 102 xpcproxy
+exec: pid 103 xpcproxy
+exec: pid 104 xpcproxy
+exec: pid 105 xpcproxy
+exec: pid 106 xpcproxy
+exec: pid 107 xpcproxy
+exec: pid 108 xpcproxy
+exec: pid 109 xpcproxy
+exec: pid 110 xpcproxy
+exec: pid 111 xpcproxy
+exec: pid 112 xpcproxy
+exec: pid 113 xpcproxy
+exec: pid 114 xpcproxy
+exec: pid 115 xpcproxy
+exec: pid 116 xpcproxy
+exec: pid 117 xpcproxy
+exec: pid 118 xpcproxy
+exec: pid 119 xpcproxy
+exec: pid 120 xpcproxy
+exec: pid 121 xpcproxy
+iceland-usb: diag t=25s stg=12 irqs=0 pwrOn=0 DSTS=0x00d2a4dc DALEPENA=0x0000000f GEVNT=0x00000000
+iceland-gpu: live t=30s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+[System Event] [1711895249] [INFO] [Subsystem: launchd] [Event: EndpointSecurity] Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:26.615374 (EndpointSecurity) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:26.636974 (rc.server) <Notice>: Doing boot task
+[System Event] [1711896128] [INFO] [Subsystem: launchd] [Event: rc.server] Doing boot task
+[System Event] [1711897119] [INFO] [Subsystem: launchd] [Event: rc.server] optional boot task not present
+com.apple.xpc.launchd|2026-11-30 14:48:26.637347 (rc.server) <Notice>: optional boot task not present
+[System Event] [1711897891] [INFO] [Subsystem: launchd] [Event: tzinit] Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:26.637358 (tzinit) <Notice>: Doing boot task
+[System Event] [1711898617] [INFO] [Subsystem: launchd] [Event: dirhelper] Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:26.658205 (dirhelper) <Notice>: Doing boot task
+exec: pid 122 xpcproxy
+iceland-gpu: live t=33s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+iceland-usb: diag t=30s stg=12 irqs=0 pwrOn=0 DSTS=0x00d3845c DALEPENA=0x0000000f GEVNT=0x00000000
+xpcproxy[122] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7e3cc3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[System Event] [1711899336] [INFO] [Subsystem: launchd] [Event: rootless-init] Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:27.001884 (rootless-init) <Notice>: Doing[System Event] [1788401692] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] Doing boot task
+[System Event] [1788402329] [INFO] [Subsystem: launchd] [Event: finish-demo-restore] optional boot task not present
+[System Event] [1788402920] [INFO] [Subsystem: launchd] [Event: systemstats] Doing boot task
+[System Event] [1788403466] [INFO] [Subsystem: launchd] [Event: sysstatuscheck] Doing boot task
+[System Event] [1788404011] [INFO] [Subsystem: launchd] [Event: prng_seedctl] Doing boot task
+[System Event] [1788404547] [INFO] [Subsystem: launchd] [Event: workload-properties-init] Doing boot task
+[System Event] [1788405098] [INFO] [Subsystem: launchd] [Event: init-exclavekit] Doing boot task
+[System Event] [1788407840] [INFO] [Subsystem: launchd] [Event: boot] Early boot complete. Continuing system boot.
+[System Event] [1788600136] [INFO] [Subsystem: launchd] [Event: cache-tag] Doing boot task
+ boot task
+com.apple.xpc.launchd|2026-11-30 14:48:27.017129 (finish-demo-restore) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:27.018769 (finish-demo-restore) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-11-30 14:48:27.019895 (systemstats) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:27.043375 (sysstatuscheck) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:27.055502 (prng_seedctl) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:27.068870 (workload-properties-init) <Notexec: pid 123 xpcproxy
+xpcproxy[123] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7e3dd3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+ice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:27.068917 (init-exclavekit) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-11-30 14:48:27.273493 (boot) <Notice>: Early boot complete. Continuing system boot.
+com.apple.xpc.launchd|2026-11-30 14:48:27.526687 (cache-tag) <Notice>: Doing boot task
+exec: pid 124 xpcproxy
+xpcproxy[124] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7e3ee3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 125 xpcproxy
+exec: pid 126 xpcproxy
+exec: pid 127 xpcproxy
+exec: pid 128 xpcproxy
+exec: pid 129 xpcproxy
+exec: pid 130 xpcproxy
+exec: pid 131 xpcproxy
+exec: pid 132 xpcproxy
+exec: pid 133 xpcproxy
+exec: pid 134 xpcproxy
+exec: pid 135 xpcproxy
+exec: pid 136 xpcproxy
+exec: pid 137 xpcproxy
+exec: pid 138 xpcproxy
+exec: pid 139 xpcproxy
+exec: pid 140 xpcproxy
+exec: pid 141 xpcproxy
+exec: pid 142 xpcproxy
+exec: pid 143 xpcproxy
+exec: pid 144 xpcproxy
+exec: pid 145 xpcproxy
+exec: pid 146 xpcproxy
+exec: pid 147 xpcproxy
+exec: pid 148 xpcproxy
+exec: pid 149 xpcproxy
+exec: pid 150 xpcproxy
+exec: pid 151 xpcproxy
+exec: pid 152 xpcproxy
+exec: pid 153 xpcproxy
+exec: pid 154 xpcproxy
+exec: pid 155 xpcproxy
+exec: pid 156 xpcproxy
+exec: pid 157 xpcproxy
+exec: pid 158 xpcproxy
+exec: pid 159 xpcproxy
+exec: pid 160 xpcproxy
+exec: pid 161 xpcproxy
+exec: pid 162 xpcproxy
+exec: pid 163 xpcproxy
+exec: pid 164 xpcproxy
+exec: pid 109 endpointsecurity
+exit: pid 109 xpcproxy status 0
+exec: pid 121 watchdogd
+exit: pid 121 xpcproxy status 0
+exec: pid 113 amfid
+exit: pid 113 xpcproxy status 0
+exec: pid 114 DumpPanic
+exit: pid 114 xpcproxy status 0
+exec: pid 120 ifcstart
+exit: pid 120 xpcproxy status 0
+exec: pid 117 keybagd
+exit: pid 117 xpcproxy status 0
+exec: pid 94 logd
+exit: pid 94 xpcproxy status 0
+exec: pid 97 UserEventAgent
+exit: pid 97 xpcproxy status 0
+exec: pid 108 configd
+exit: pid 108 xpcproxy status 0
+exec: pid 95 centaurid
+exit: pid 95 xpcproxy status 0
+exec: pid 99 wifiFirmwareLoad
+exit: pid 99 xpcproxy status 0
+exec: pid 110 powerd
+exit: pid 110 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.warmd | 65285
+exec: pid 122 ManagedClient
+exit: pid 122 xpcproxy status 0
+exec: pid 105 IOMFB_FDR_Loader
+exit: pid 105 xpcproxy status 0
+exec: pid 115 remoted
+exit: pid 115 xpcproxy status 0
+exec: pid 100 fseventsd
+exit: pid 100 xpcproxy status 0
+exec: pid 116 mount_nfs
+exit: pid 116 xpcproxy status 0
+exec: pid 123 warmd
+exit: pid 123 xpcproxy status 0
+exec: pid 112 UpdateSettingsTo
+exit: pid 112 xpcproxy status 0
+exec: pid 103 XProtect
+exit: pid 103 xpcproxy status 0
+exec: pid 111 IOMFB_bics_daemo
+exit: pid 111 xpcproxy status 0
+exec: pid 104 systemstats
+exit: pid 104 xpcproxy status 0
+exec: pid 96 smd
+exit: pid 96 xpcproxy status 0
+exec: pid 101 mediaremoted
+exit: pid 101 xpcproxy status 0
+iceland-gpu: live t=36s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+xpcproxy[127] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7e3223. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+xpcproxy[128] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7f9333. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+fseventsd[100] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dbaa3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+xpcproxy[141] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7f9113. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+AMFI: [non-fatal] unable to accelerate context: com.apple.Installer-Progress | 65285
+exec: pid 124 mds
+exit: pid 124 xpcproxy status 0
+exec: pid 126 kernelmanagerd
+exit: pid 126 xpcproxy status 0
+[opd2513] exit pid=143 name=dynamic_pager status=0
+exec: pid 127 diskarbitrationd
+exit: pid 127 xpcproxy status 0
+exec: pid 135 xprotectd
+exit: pid 135 xpcproxy status 0
+[opd2513] exit pid=129 name=pfctl status=0
+exec: pid 162 sandboxd
+exit: pid 162 xpcproxy status 0
+exec: pid 154 logind
+exit: pid 154 xpcproxy status 0
+exec: pid 150 scsid
+exec: pid 133 thermalmonitord
+exit: pid 150 xpcproxy status 0
+exit: pid 133 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.KernelEventAgent | 65285
+exec: pid 156 KernelEventAgent
+exit: pid 156 xpcproxy status 0
+exec: pid 160 bluetoothd
+exit: pid 160 xpcproxy status 0
+exec: pid 148 dasd
+exit: pid 148 xpcproxy status 0
+exec: pid 163 corebrightnessd
+exit: pid 163 xpcproxy status 0
+exec: pid 161 notifyd
+exec: pid 138 apsd
+exit: pid 161 xpcproxy status 0
+exit: pid 138 xpcproxy status 0
+exec: pid 149 corerepaird
+[opd2513] exit pid=157 name=peakpowermanager status=1
+exit: pid 149 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.dynamic_pager | 65285
+exec: pid 143 dynamic_pager
+exit: pid 143 xpcproxy status 0
+exec: pid 136 opendirectoryd
+exit: pid 136 xpcproxy status 0
+exec: pid 159 smb-sync-prefere
+exit: pid 159 xpcproxy status 0
+exec: pid 129 pfctl
+[opd2513] exit pid=112 name=UpdateSettingsTo status=0
+exit: pid 129 xpcproxy status 0
+exec: pid 142 securityd
+exit: pid 142 xpcproxy status 0
+exec: pid 146 CSCSupportd
+[opd2513] exit pid=146 name=CSCSupportd status=0
+exit: pid 146 xpcproxy status 0
+exec: pid 147 autofsd
+exit: pid 147 xpcproxy status 0
+exec: pid 152 AppleCredentialM
+exit: pid 152 xpcproxy status 0
+exit: pid 143 dynamic_pager status 0
+exec: pid 158 usermanagerd
+exit: pid 158 xpcproxy status 0
+exit: pid 129 pfctl status 0
+apfs_trim_to_prev_fsize:180: disk4s1 *** reset ino 80168 size back to 9543936 (from 9674960)
+exec: pid 132 ionodecache
+exit: pid 132 xpcproxy status 0
+exec: pid 153 PerfPowerService
+[opd2513] exit pid=116 name=mount_nfs status=0
+exit: pid 153 xpcproxy status 0
+exec: pid 139 launchservicesd
+exit: pid 139 xpcproxy status 0
+exec: pid 131 syslogd
+exit: pid 131 xpcproxy status 0
+exec: pid 130 coreduetd
+exit: pid 130 xpcproxy status 0
+exec: pid 145 nesessionmanager
+exit: pid 145 xpcproxy status 0
+exec: pid 157 peakpowermanager
+exit: pid 157 xpcproxy status 0
+exec: pid 134 contextstored
+exit: pid 134 xpcproxy status 0
+exec: pid 155 revisiond
+exit: pid 155 xpcproxy status 0
+exec: pid 165 xpcproxy
+exec: pid 165 aslmanager
+exit: pid 165 xpcproxy status 0
+exec: pid 166 xpcproxy
+exec: pid 167 xpcproxy
+exec: pid 167 dirhelper
+exit: pid 167 xpcproxy status 0
+exec: pid 168 xpcproxy
+AppleCredentialManagerUserClient: start: SUID=-1.
+AppleCredentialManagerUserClient: start: SUID=-1.
+exec: pid 170 xpcproxy
+exec: pid 164 com.apple.cmio.r
+exit: pid 164 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.automount | 65285
+exec: pid 169 automount
+exit: pid 157 peakpowermanager status 0x100
+exec: pid 166 WindowServer
+exit: pid 166 xpcproxy status 0
+exec: pid 170 cfprefsd
+exit: pid 170 xpcproxy status 0
+exec: pid 168 powerexperienced
+exit: pid 168 xpcproxy status 0
+iceland-usb: diag t=35s stg=12 irqs=0 pwrOn=0 DSTS=0x00d263dc DALEPENA=0x0000000f GEVNT=0x00000000
+exec: pid 172 xpcproxy
+AMFI: [non-fatal] unable to accelerate context: com.apple.kextload | 2
+exec: pid 173 xpcproxy
+exec: pid 171 kextload
+exit: pid 171 automount status 0
+exec: pid 174 xpcproxy
+exec: pid 175 xpcproxy
+AppleCredentialManagerUserClient: start: SUID=-1.
+ACMTRM: _onDaemonStarted: registering TRM notifiers.
+ACMTRM: _registerBioNotifier: Biometric driver not detected.
+ACMTRM: _onDaemonStarted: starting TRM policy engine.
+ACMTRM: _onDaemonStarted: entering startup thread (startupFlags=0x0).
+AssertMacros: consoleUsersPropertyObject (value: 0x0), ---, file: /AppleInternal/Library/BuildRoots/4~Cb4ougBP0kvqmUmX8SxtXVBi3slopXiTpJ_DEio/Library/Caches/com.apple.xbs/TemporaryDirectory.2cdWJY/Sources/AppleCredentialManager/AppleCredentialManager/ServACMTRM: _startupThreadCallHandler: _currentDeviceStateFromConsoleUsers() -> 0x0.
+ACMTRM: _startPolicy: startingInBaseSystem=NO startingInNormalOS=YES pivotingToNormalOS=NO | startupFlags=0x0 | initial deviceLockState=LOCKED(1) keybagState=0x0 consoleState=0x0.
+[opd2513] exit pid=121 name=watchdogd status=0
+ACMTRM-S: _loadAll: called, isLockerAvailable=NO.
+ACM: TRMAccCache_SetupEmpty: called, cacheSize=48 expiration=2592000.
+ACMTRM-S: _reloadFromDaemon: skipping *policy* <- daemon (gen=0 osLen=145).
+ACMTRM-S: _reloadFromDaemon: fetching *analytics* <- daemon (gen=0 osLen=400 dataLen=400 ver=1).
+ACMTRM-A: reloadAnalytics: *analytics* successfully loaded.
+ACMTRM-A: setProperty: propCollectionPeriod=86400 (prev=0).
+ACMTRM-S: setData: saving *analytics* (dataLen=400) in 3 seconds (fullSync: NO -> NO).
+ACMTRM-S: setData: saving *analytics* (dataLen=400) in 3 seconds (fullSync: NO -> NO).
+ACMTRM-A: setProperty: propPolicyModeTimeout=604800 (prev=0).
+ACMTRM-S: setData: saving *analytics* (dataLen=400) in 3 seconds (fullSync: NO -> NO).
+ACMTRM-A: setProperty: propGracePeriodBoundedTimeout=259200 (prev=0).
+ACMTRM-S: setData: saving *analytics* (dataLen=400) in 3 seconds (fullSync: NO -> NO).
+ACMTRM-A: incrementCounter: cntDaemonStarted=36.
+ACMTRM-S: setData: saving *analytics* (dataLen=400) in 3 seconds (fullSync: NO -> NO).
+ACMTRM: _logPolicy: LOADED: ver=0 smTm=0 poRsn=0 gpTm=0 smExp=NO gpBlk=NO suTm=0 svTm=0 gpRsn=0 cMs=NO upTm=0 disBy=0 rpTm=0 crTm=0 pFlg=0 maxVer=0 dLk=0 dUk=0 iDt=0 iTd=0 iTdcm=0.
+exec: pid 176 xpcproxy
+exec: pid 177 xpcproxy
+exit: pid 146 CSCSupportd status 0
+exec: pid 178 xpcproxy
+AMFI: [non-fatal] unable to accelerate context: com.apple.digest-service | 65285
+exec: pid 173 digest-service
+exit: pid 173 xpcproxy status 0
+exec: pid 172 ospredictiond
+exec: pid 178 coreservicesd
+exec: pid 176 securityd_system
+exec: pid 177 PowerUIAgent
+exec: pid 180 xpcproxy
+exec: pid 180 loginwindow
+exec: pid 181 xpcproxy
+exit: pid 116 mount_nfs status 0
+exec: pid 151 distnoted
+exit: pid 151 xpcproxy status 0
+exec: pid 137 appstored
+exec: pid 119 corespeechd_syst
+exit: pid 119 xpcproxy status 0
+exec: pid 140 timed
+exit: pid 140 xpcproxy status 0
+exit: pid 137 xpcproxy status 0
+exec: pid 118 softwareupdated
+exit: pid 118 xpcproxy status 0
+exec: pid 144 locationd
+exec: pid 128 Installer Progre
+exec: pid 125 iconservicesd
+exec: pid 102 uarpd
+exec: pid 175 analyticsd
+ACMTRM: _logConfig: LOAD-EXIT: ver=4 flg=0 gSw=1 GP=2 prePro=2(d=2) hSw=2 Pro=2(d=2).
+ACMTRM-A: setProperty: propGracePeriodTimeout=259200 (prev=0).
+ACMTRM-S: setData: saving *analytics* (dataLen=400) in 3 seconds (fullSync: NO -> NO).
+ACMTRM: prop___set: TRM_GracePeriodTimeout = 259200.
+ACMTRM: _mapAndPublish: ---> TRM state changed (1/0/0) while LOCKED(1), TRM: 604800/U(0) 259200/-(255) M=255/4294967295/4294967295 ---(255)/---(255) L=255 BS=255 R=255 RP=259200/255 UP=86400/255, RAW: U(0) -(255).
+ACMTRM-A: setProperty: propPolicyDisabledByBits=272 (prev=0).
+ACMTRM-S: setData: saving *analytics* (dataLen=400) in 3 seconds (fullSync: NO -> NO).
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N Ext=N Dev=N SEP=Y SR=N | MC=N* DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N Ext=N Dev=N SEP=Y SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N SC=N AS=N* IB=N DM=N).
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N Ext=N Dev=N SEP=Y SR=N | MC=N DW=N CB=N GS=N CP=N BS=N MB=N* SC=N AS=N IB=N DM=N).
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N Ext=N Dev=N SEP=Y SR=N | MC=N DW=N CB=N GS=N* CP=N BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM: _disableBy: [TRM ENABLED=NO] (mask=110, DISABLED BY: Def=N Arg=N HW=N DT=Y Env=N Ext=N Dev=N SEP=Y SR=N | MC=N DW=N CB=N GS=N CP=N* BS=N MB=N SC=N AS=N IB=N DM=N).
+ACMTRM-C: onPolicyStarted: *acc-cache* not found.
+ACMTRM: _startPolicy: timePolicyViolated=NO (saveTime=0 bootCalTime=1796078919 (delta=1796078919) bootUpTime=99 nowUp=1796078919).
+ACMTRM: _startPolicy: policyViolated=NO (timePolicyViolated=NO passcodeThreshold=NO corruptedStateDetected=NO unexpectedShutdownDetected=NO).
+ACMTRM: _startPolicy: clockIsTrusted=YES lck=1796078919 unl=0 iDt=0 iTd=0 iTdcm=0.
+exit: pid 121 watchdogd status 0
+iceland-gpu: live t=39s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+ACMTRM: _publish: _startPolicy LOCKED(1) enabled=N reason=0/0 pro=2/2 pth=N kb=0 con=0 exp=N blk=N miss=N | seen=0 now=1796078919(0) | UET=0s/0 PMT=0s/0 GPT=0s/0/(0) RPT=0s/0 UPT=0s/0.
+ACMTRM: prop___set: TRM_CacheMiss = No(0).
+ACMTRM: prop___set: G/CacheMiss = No(0).
+ACMTRM: prop___set: TRM_CacheMissThreshold = 5.
+ACMTRM: prop___set: G/CacheMissThreshold = 5.
+ACMTRM: prop___set: TRM_CacheMissCount = 0.
+ACMTRM: prop___set: G/CacheMissCount = 0.
+ACMTRM: prop___set: TRM_ConfigProfile = AskForNewAccessories(2).
+ACMTRM: prop___set: TRM_EffectiveConfigProfile = AskForNewAccessories(2).
+ACMTRM: prop___set: G/EffectiveConfigProfile = AskForNewAccessories(2).
+[opd2513] exit pid=150 name=scsid status=0
+ACMTRM: prop___set: TRM_DeviceLocked = Yes(1).
+ACMTRM: prop___set: TRM_BaseSystem = No(0).
+ACMTRM: prop___set: TRM_Recovery = No(0).
+ACMTRM: prop___set: TRM_RelaxedPeriod = No(0).
+ACMTRM: prop___set: TRM_UnlockedPeriod = No(0).
+ACMTRM: prop___set: I/EffectiveConfigProfile = AlwaysAllow(4).
+ACMTRM: prop___set: I/CacheMissThreshold = 5.
+ACMTRM: prop___set: I/CacheMissCount = 0.
+ACMTRM: prop___set: I/CacheMiss = No(0).
+ACMTRM: prop___set: TRMDomain_Generic = 5.
+ACMTRM: _mapAndPublish: ---> TRM state changed (10/4/0) while LOCKED(1), TRM: 604800/U(0) 259200/-(255) M=0/5/0 AFNA(2)/AFNA(2) L=1 BS=0 R=0 RP=259200/0 UP=86400/0, RAW: U(0) X(0).
+ACMTRM: _logPolicy: SAVING: ver=19 smTm=0 poRsn=0 gpTm=0 smExp=NO gpBlk=NO suTm=0 svTm=1796078921 gpRsn=0 cMs=NO upTm=0 disBy=110 rpTm=0 crTm=1796078919 pFlg=0 maxVer=19 dLk=1796078919 dUk=0 iDt=0 iTd=0 iTdcm=0.
+ACMTRM-S: setData: saving *policy* (dataLen=145) in 3 seconds (fullSync: NO -> NO).
+ACMTRM-C: notifyClients_AccCache_Refreshed: sent kACMTRMMessage_AccCache_Refreshed(0) 0xe3ff8101 -> 0xe00002c7.
+ACMTRM: _isTRMEnrollmentNeeded: enrollmentReason: eraseInstall=YES updatingFromPreTRMSystem=NO.
+ACMTRM: _isTRMEnrollmentNeeded: enrollmentNeeded=YES (loadedVersion=0).
+ACMTRM: prop___set: TRM_EnrollmentPending = Yes(1).
+ACMTRM: _mapAndPublish: ---> TRM state changed (1/0/0) while LOCKED(1), TRM: 604800/U(0) 259200/-(255) M=0/5/0 AFNA(2)/AFNA(2) L=1 BS=0 R=0 RP=259200/0 UP=86400/0, RAW: U(0) X(0).
+ACMTRM: _isHIDRMEnrollmentNeeded: enrollmentReason: eraseInstall=YES updatingFromPreHIDRMSystem=NO.
+ACMTRM: _isHIDRMEnrollmentNeeded: enrollmentNeeded=YES (loadedVersion=0).
+ACMTRM: prop___set: HIDRM_EnrollmentPending = Yes(1).
+ACMTRM: _mapAndPublish: ---> HIDRM state changed (1) while LOCKED(1), enabled=0 E=1/255.
+ACMTRM-U: notifyClients: sent kACMHIDRMMessage_EnrollmentPending(0xe3ff8201) -> 0xe00002c7.
+exit: pid 150 scsid status 0
+exec: pid 182 xpcproxy
+iceland-usb: diag t=40s stg=12 irqs=0 pwrOn=0 DSTS=0x00d3435c DALEPENA=0x0000000f GEVNT=0x00000000
+exec: pid 174 runningboardd
+[opd2513] exit pid=105 name=IOMFB_FDR_Loader status=1
+[opd2513] exit pid=95 name=centaurid status=0
+xpcproxy[182] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7f9003. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 183 xpcproxy
+exec: pid 184 xpcproxy
+xpcproxy[184] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be824883. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+iceland-fb: userClient open #2 pid=105 type=0 status=0x0 class=IOMobileFramebufferUserClient
+exit: pid 105 IOMFB_FDR_Loader status 0x100
+exit: pid 95 centaurid status 0
+xpcproxy[183] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be5dbee3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 182 trustd
+exit: pid 182 xpcproxy status 0
+exec: pid 184 tccd
+exit: pid 184 xpcproxy status 0
+exec: pid 185 xpcproxy
+exec: pid 186 xpcproxy
+tccd[184] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7e3883. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[opd2513] exit pid=195 name=security status=0
+trustd[182] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7e3993. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the share[opd2513] exit pid=197 name=security status=0
+d region is re-slid).
+[opd2513] exit pid=196 name=bash status=0
+[opd2513] exit pid=200 name=bash status=0
+[opd2513] exit pid=201 name=grep status=0
+[opd2513] exit pid=199 name=bash status=0
+xpcproxy[185] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be824883. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[opd2513] exit pid=203 name=security status=0
+[opd2513] exit pid=202 name=bash status=0
+[opd2513] exit pid=205 name=bash status=0
+[opd2513] exit pid=206 name=grep status=0
+[opd2513] exit pid=204 name=bash status=0
+[opd2513] exit pid=194 name=bash status=0
+[opd2513] exit pid=207 name=xpcproxy status=78
+xpcproxy[186] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be7f9003. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 187 xpcproxy
+exec: pid 188 xpcproxy
+exec: pid 185 sysextd
+exit: pid 185 xpcproxy status 0
+exec: pid 188 clocksyncd
+exit: pid 188 xpcproxy status 0
+ifnet_attach: All kernel threads created for interface en0 have been scheduled at least once. Proceeding.
+exec: pid 189 xpcproxy
+AMFI: [non-fatal] unable to accelerate context: com.apple.systemkeychain | 65285
+exec: pid 181 systemkeychain
+exit: pid 181 xpcproxy status 0
+exec: pid 189 trustdFileHelper
+exit: pid 189 xpcproxy status 0
+exec: pid 187 airportd
+exit: pid 187 xpcproxy status 0
+exec: pid 186 XProtectPluginSe
+exit: pid 186 xpcproxy status 0
+exec: pid 190 xpcproxy
+exec: pid 191 xpcproxy
+exec: pid 191 containermanager
+exit: pid 191 xpcproxy status 0
+exec: pid 192 xpcproxy
+exec: pid 183 backgroundtaskma
+exit: pid 183 xpcproxy status 0
+exec: pid 192 rpcsvchost
+exit: pid 192 xpcproxy status 0
+exec: pid 193 xpcproxy
+exec: pid 194 sh
+exec: pid 194 bash
+exit: pid 194 sh status 0
+exec: pid 194 bash
+exit: pid 194 bash status 0
+exec: pid 190 distnoted
+exit: pid 190 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.security | 2
+exec: pid 195 security
+exit: pid 195 bash status 0
+exit: pid 195 security status 0
+skip attaching fsw to en0 using legacy TX model
+skip attaching fsw to en0 using legacy TX model
+exec: pid 197 security
+exit: pid 197 bash status 0
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+exec: pid 198 xpcproxy
+exit: pid 174 xpcproxy status 0
+exit: pid 197 security status 0
+exit: pid 196 bash status 0
+exec: pid 198 biomed
+exit: pid 198 xpcproxy status 0
+exit: pid 200 bash status 0
+exec: pid 201 grep
+exit: pid 201 bash status 0
+exit: pid 201 grep status 0
+exit: pid 199 bash status 0
+exec: pid 203 security
+exit: pid 203 bash status 0
+exit: pid 203 security status 0
+exit: pid 202 bash status 0
+exit: pid 205 bash status 0
+exec: pid 206 grep
+exit: pid 206 bash status 0
+exit: pid 206 grep status 0
+exit: pid 204 bash status 0
+exit: pid 194 bash status 0
+exec: pid 207 xpcproxy
+exit: pid 207 xpcproxy status 0
+exit: pid 207 xpcproxy status 0x4e00
+exec: pid 193 backupd-helper
+exit: pid 193 xpcproxy status 0
+exec: pid 208 xpcproxy
+exec: pid 209 xpcproxy
+exec: pid 210 xpcproxy
+exec: pid 209 authd
+exit: pid 209 xpcproxy status 0
+exec: pid 210 nehelper
+exit: pid 210 xpcproxy status 0
+exec: pid 211 xpcproxy
+  IOTimeSyncTimeSyncTimePort(0x8291e880b5820008): Created general notifier 0xfffffff8301748e0 for local clock port 0xfffffff6ff0d1e00
+exec: pid 212 xpcproxy
+exec: pid 213 xpcproxy
+exec: pid 212 nsurlsessiond
+exit: pid 212 xpcproxy status 0
+exec: pid 213 apfsd
+exit: pid 213 xpcproxy status 0
+iceland-fb: userClient open #3 pid=166 type=0 status=0x0 class=IOMobileFramebufferUserClient
+static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
+iceland-fb: userClient open #4 pid=166 type=0 status=0x0 class=IOMobileFramebufferUserClient
+exec: pid 211 distnoted
+exit: pid 211 xpcproxy status 0
+exec: pid 214 xpcproxy
+iceland-fb: userClient open #5 pid=166 type=0 status=0x0 class=IOMobileFramebufferUserClient
+static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+exec: pid 215 xpcproxy
+exec: pid 214 tailspind
+exit: pid 214 xpcproxy status 0
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+exec: pid 215 hidd
+exit: pid 215 xpcproxy status 0
+exec: pid 216 xpcproxy
+exec: pid 208 mobileassetd
+exit: pid 208 xpcproxy status 0
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+exec: pid 217 xpcproxy
+exec: pid 216 symptomsd
+exit: pid 216 xpcproxy status 0
+exec: pid 217 lsd
+ACMTRM-S: _saveAll: pushing *policy* -> daemon (gen=1 dataLen=145 ver=19).
+get_nx:4698: container_load failed with 30
+iceland-fb: t=50s val=0(acc=0 rej=0 R=0) xfer=0(st=0xffffffff) copy=0 ret=0 stat=[0,0,0,0,0] pm=(2,0,1) pwr=(0,1,1,0) vs=[0,0,0,1] px=(nz=4 p0=0x0 mid=0x0)
+vnode_create_internal: alias vnode (vid = 561209218) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+iceland-usb: diag t=45s stg=12 irqs=0 pwrOn=0 DSTS=0x00d222ac DALEPENA=0x0000000f GEVNT=0x00000000
+vnode_create_internal: alias vnode (vid = 561209218), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 561471770) is in state of change (start) v_flags = 0x820 v_numoutput = 0
+vnode_create_internal: alias vnode (vid = 561471770), is in state of change (end) v_flags = 0x820 v_numoutput = 0
+ACMTRM-S: _saveAll: pushing *analytics* -> daemon (gen=1 dataLen=400 ver=1).
+iceland-gpu: live t=42s opens=2 cls=2 bad=0 calls=22 ext=22(sel=7,st=0x0) sub=6 ret=6 opener=kernel_task grants=0
+exec: pid 218 xpcproxy
+exit: pid 178 xpcproxy status 0
+exec: pid 220 xpcproxy
+exec: pid 218 socketfilterfw
+exit: pid 218 xpcproxy status 0
+exec: pid 219 launchctl
+exec: pid 221 xpcproxy
+exec: pid 222 xpcproxy
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+exit: pid 217 xpcproxy status 0
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+exec: pid 220 fskitd
+exit: pid 220 xpcproxy status 0
+exec: pid 223 xpcproxy
+exec: pid 222 systemstatusd
+exit: pid 222 xpcproxy status 0
+[opd2513] exit pid=219 name=launchctl status=0
+exec: pid 224 xpcproxy
+AMFI: [non-fatal] unable to accelerate context: com.apple.CodeSigningHelper | 65285
+exec: pid 223 com.apple.CodeSi
+[opd2513] exit pid=122 name=ManagedClient status=0
+exec: pid 224 syspolicyd
+exit: pid 224 xpcproxy status 0
+exec: pid 225 xpcproxy
+ALUC:init(pid: 220 pidversion: 480), fskitd_entitled 1 fsmodule_entitled 0 support_block_resource 0
+methodSetClientDomain entered
+registerNotificationPort entered
+exec: pid 221 ValidUpdater
+exit: pid 221 xpcproxy status 0
+exit: pid 219 launchctl status 0
+exit: pid 223 xpcproxy status 0
+exec: pid 227 xpcproxy
+exec: pid 225 WirelessRadioMan
+exit: pid 225 xpcproxy status 0
+exec: pid 228 xpcproxy
+exec: pid 229 xpcproxy
+request_power_change fId 17 second_external 0 powerstate 1 fdisplaytype 0
+iceland-fb: userClient open #6 pid=166 type=0 status=0x0 class=IOMobileFramebufferUserClient
+exec: pid 230 xpcproxy
+static IOReturn IOMobileFramebufferUserClient::s_map_display_type(IOMobileFramebufferUserClient *, void *, IOExternalMethodArguments *) UserClient display type is 0 
+exec: pid 226 killall
+apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
+exec: pid 229 com.apple.Ambien
+exit: pid 229 xpcproxy status 0
+exec: pid 228 eligibilityd
+exit: pid 228 xpcproxy status[opd2513] exit pid=234 name=appleh13camerad status=0
+ 0
+text-fixup: dyld_shared_cache_arm64e.03+0x5de1134 (4 bytes) applied
+exec: pid 227 mDNSResponder
+exit: pid 227 xpcproxy status 0
+exec: pid 230 findmybeaconingd
+exit: pid 230 xpcproxy status 0
+exit: pid 122 ManagedClient status 0
+apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
+exec: pid 231 xpcproxy
+apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
+exec: pid 232 xpcproxy
+exec: pid 231 secinitd
+exit: pid 231 xpcproxy status 0
+get_nx:4698: container_load failed with 30
+exec: pid 232 com.apple.cmio.v
+exit: pid 232 xpcproxy status 0
+KextLog: kernelmanagerd is not active
+apfs_keybag_init:2877: failed to initialize volume keybag, err = 2
+exec: pid 233 xpcproxy
+exec: pid 233 cloudd
+exit: pid 233 xpcproxy status 0
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+exec: pid 234 xpcproxy
+exec: pid 235 xpcproxy
+exec: pid 234 appleh13camerad
+exit: pid 234 xpcproxy status 0
+exec: pid 236 xpcproxy
+exec: pid 237 xpcproxy
+exec: pid 236 UVCAssistant
+exit: pid 236 xpcproxy status 0
+exec: pid 235 cameracaptured
+exit: pid 235 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.mDNSResponderHelper | 65285
+exec: pid 237 mDNSResponderHel
+exit: pid 237 xpcproxy status 0
+[opd2513] exit pid=245 name=apfs.util status=-1
+[opd2513] exit pid=246 name=apfs.util status=-1
+[opd2513] exit pid=243 name=apfs.util status=-1
+[opd2513] exit pid=244 name=apfs.util status=-1
+exec: pid 238 xpc[opd2513] exit pid=256 name=apfs.util status=-3
+proxy
+[opd2513] exit pid=257 name=apfs.util status=-3
+[opd2513] exit pid=255 name=apfs.util status=-3
+[opd2513] exit pid=258 name=apfs.util status=-3
+exit: pid 234 appleh13camerad status 0
+[opd2513] exit pid=260 name=fsck_apfs status=65
+exec: pid 238 mdmclient
+exit: pid 238 xpcproxy status 0
+exec: pid 239 xpcproxy
+exec: pid 240 xpcproxy
+exec: pid 241 xpcproxy
+exec: pid 242 xpcproxy
+exec: pid 241 ManagedClient
+exit: pid 241 xpcproxy status 0
+exec: pid 242 colorsync.displa
+exit: pid 242 xpcproxy status 0
+exec: pid 239 coreaudiod
+exit: pid 239 xpcproxy status 0
+text-fixup: dyld_shared_cache_arm64e.03+0x5b6ce84 (4 bytes) applied
+exec: pid 244 apfs.util
+exit: pid 244 diskarbitrationd status 0
+[opd2513] exit pid=114 name=DumpPanic status=0
+exec: pid 246 apfs.util
+exit: pid 246 diskarbitrationd status 0
+exec: pid 245 apfs.util
+exit: pid 245 diskarbitrationd status 0
+exec: pid 243 apfs.util
+exit: pid 243 diskarbitrationd status 0
+iceland-gpu: SUBMIT_IN #1 pid=166(WindowServer) m=19 in=4080
+iceland-gpu: SUBMIT_OUT #1 st=0x0 fence=7
+exec: pid 240 findmydeviced
+exit: pid 240 xpcproxy status 0
+exec: pid 247 xpcproxy
+exec: pid 248 xpcproxy
+exec: pid 249 xpcproxy
+exec: pid 250 xpcproxy
+exec: pid 251 xpcproxy
+exec: pid 252 xpcproxy
+exec: pid 253 xpcproxy
+[opd2513] exit pid=229 name=com.apple.Ambien status=0
+[opd2513] exit pid=262 name=fsck_apfs status=0
+AMFI: [non-fatal] unable to accelerate context: com.apple.controlcenter.PreloginSystemBannerRenderer | 65285
+exec: pid 251 PreloginSystemBa
+[opd2513] exit pid=264 name=fsck_apfs status=0
+exit: pid 251 xpcproxy status 0
+exec: pid 248 imklaunchagent
+exit: pid 248 xpcproxy status 0
+exec: pid 250 universalaccessd
+exit: pid 250 xpcproxy status 0
+exec: pid 247 MenuBarAgent
+exit: pid 247 xpcproxy status 0
+exec: pid 254 xpcproxy
+exit: pid 245 apfs.util status 0xffffff00
+exit: pid 246 apfs.util [opd2513] exit pid=261 name=fsck_apfs status=0
+status 0xffffff00
+exit: pid 243 apfs.util status 0xffffff00
+exit: pid 244 apfs.util status 0xffffff00
+exec: pid 255 apfs.util
+exit: pid 255 diskarbitrationd status 0
+exec: pid 257 apfs.util
+exit: pid 257 diskarbitrationd status 0
+[opd2513] exit pid=103 name=XProtect status=0
+exec: pid 258 apfs.util
+[opd2513] exit pid=120 name=ifcstart status=0
+exit: pid 258 diskarbitrationd status 0
+exec: pid 259 xpcproxy
+exec: pid 256 apfs.util
+exit: pid 256 diskarbitrationd status 0
+exit: pid 256 apfs.util status 0xfffffd00
+exec: pid 254 com.apple.ColorS
+exit: pid 257 apfs.util status 0xfffffd00
+exit: pid 254 xpcproxy status 0
+iceland-usb: diag t=50s stg=12 irqs=0 pwrOn=0 DSTS=0x00d301f4 DALEPENA=0x0000000f GEVNT=0x00000000
+exit: pid 255 apfs.util status 0xfffffd00
+iceland-gpu: live t=45s opens=3 cls=2 bad=0 calls=75 ext=76(sel=7,st=0x0) sub=7 ret=7 opener=WindowServer grants=1
+exec: pid 263 xpcproxy
+exec: pid 260 fsck_apfs
+exit: pid 258 apfs.util status 0xfffffd00
+exit: pid 260 diskarbitrationd status 0
+exec: pid 261 fsck_apfs
+exit: pid 261 diskarbitrationd status 0
+exec: pid 262 fsck_apfs
+exit: pid 262 diskarbitrationd status 0
+exec: pid 265 xpcproxy
+exec: pid 266 xpcproxy
+exec: pid 267 xpcproxy
+exec: pid 263 colorsyncd
+exit: pid 263 xpcproxy status 0
+exec: pid 264 fsck_apfs
+exit: pid 264 diskarbitrationd status 0
+exec: pid 267 backupd
+exit: pid 267 xpcproxy status 0
+exit: pid 260 fsck_apfs status 0x4100
+exec: pid 266 triald_system
+exit: pid 266 xpcproxy status 0
+exec: pid 265 symptomsd-diag
+exit: pid 265 xpcproxy status 0
+triald_system[266] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be81f663. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+symptomsd-diag[265] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be820ee3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 259 pkd
+exit: pid 259 xpcproxy status 0
+pkd[259] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be81ebb3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 268 xpcproxy
+xpcproxy[268] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be81e333. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 269 xpcproxy
+Failed to handle the new encryption key. Error 0xe00002d8exec: pid 253 gamepolicyd
+exit: pid 253 xpcproxy status 0
+exec: pid 252 PerfPowerTelemet
+exit: pid 252 xpcproxy status 0
+exec: pid 270 xpcproxy
+exit: pid 172 xpcproxy status 0
+exit: pid 114 DumpPanic status 0
+exec: pid 271 xpcproxy
+get_nx:4698: container_load failed with 30
+exec: pid 272 xpcproxy
+exec: pid 273 xpcproxy
+exec: pid 274 xpcproxy
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+[opd2513] exit pid=269 name=xpcproxy status=78
+[opd2513] exit pid=278 name=xpcproxy status=78
+exec: pid 275 xpcproxy
+KextLog: kernelm[opd2513] exit pid=276 name=com.apple.audio. status=0
+anagerd is not active
+exec: pid 276 xpcproxy
+KextLog: kernelmanagerd is not active
+exit: pid 262 fsck_apfs status 0
+exit: pid 229 com.apple.Ambien status 0
+exec: pid 277 xpcproxy
+[opd2513] exit pid=288 name=com.apple.audio. status=0
+exit: pid 264 fsck_apfs status 0
+exec: pid 278 xpcproxy
+KextLog: Loading FileSet KC(s)
+deferred rematching count 0
+Driver com.apple.DriverKit-IOUserDockChannelSerial has crashed 0 time(s)
+DK: IOUserDockChannelSerial-0x100000262 waiting for server com.apple.IOUserDockChannelSerial-100000262
+Driver com.apple.AppleUserHIDDrivers has crashed 0 time(s)
+DK: AppleUserHIDEventDriver-0x100000263 waiting for server com.apple.driverkit.AppleUserHIDDrivers-100000263
+Driver com.apple.AppleUserHIDDrivers has crashed 0 time(s)
+DK: AppleUserHIDEventDriver-0x100000265 waiting for server com.apple.driverkit.AppleUserHIDDrivers-100000263
+IOUC AppleKeyStoreUserClient failed MACF in process pid 134, contextstored
+exec: pid 279 xpcproxy
+exec: pid 280 xpcproxy
+exec: pid 281 xpcproxy
+exec: pid 282 xpcproxy
+exit: pid 261 fsck_apfs status 0
+exec: pid 283 xpcproxy
+[opd2513] exit pid=132 name=ionodecache status=0
+exit: pid 103 XProtect status 0
+exit: pid 120 ifcstart status 0
+exec: pid 284 xpcproxy
+exec: pid 285 xpcproxy
+exec: pid 286 xpcproxy
+xpcproxy[249] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be81f113. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+exec: pid 287 xpcproxy
+iceland-gpu: live t=48s opens=3 cls=2 bad=0 calls=77 ext=78(sel=7,st=0x0) sub=7 ret=7 opener=WindowServer grants=1
+iceland-fb: userClient open #7 pid=153 type=0 status=0x0 class=IOMobileFramebufferUserClient
+iceland-fb: userClient open #8 pid=153 type=0 status=0x0 class=IOMobileFramebufferUserClient
+xpcproxy[270] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be81fcc3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+xpcproxy[276] triggered unnest of range 0x1e8000000->0x1ef200000 of DYLD shared region in VM map 0x7e4d6e45be81edd3. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+tx_flush:1185: disk4 tx xid 4131 took -7283 us to flush
+exit: pid 269 xpcproxy status 0x4e00
+exit: pid 278 xpcproxy status 0
+exit: pid 278 xpcproxy status 0x4e00
+exec: pid 285 modelcatalogd
+exit: pid 285 xpcproxy status 0
+exec: pid 277 distnoted
+exit: pid 277 xpcproxy status 0
+exec: pid 270 appleeventsd
+exit: pid 270 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.audio.Core-Audio-Driver-Service.helper | 65285
+exec: pid 283 searchpartyd
+exec: pid 276 com.apple.audio.
+exit: pid 276 xpcproxy status 0
+exec: pid 284 countryd
+exit: pid 284 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.DriverKit-IOUserDockChannelSerial | 65285
+exec: pid 286 cloudtelemetryd
+exit: pid 286 xpcproxy status 0
+exec: pid 273 distnoted
+exit: pid 273 xpcproxy status 0
+exec: pid 279 com.apple.Driver
+exit: pid 279 xpcproxy status 0
+shared_region: 0x7e4d6e47238cece3 [279(com.apple.Driver)] check_np(0x16f37a658) vm_shared_region_start_address() returned 0x1
+shared_region: 0x7e4d6e47238cece3 [279(com.apple.Driver)] check_np(0x16f379cb8) vm_shared_region_start_address() returned 0x1
+exec: pid 282 softwareupdated
+exec: pid 281 mds_stores
+exit: pid 282 xpcproxy status 0
+exec: pid 275 com.apple.Mobile
+exit: pid 275 xpcproxy status 0
+exec: pid 287 installcoordinat
+exit: pid 281 xpcproxy status 0
+exit: pid 283 xpcproxy status 0
+exec: pid 288 xpcproxy
+exit: pid 276 com.apple.audio. status 0
+exec: pid 274 distnoted
+exit: pid 274 xpcproxy status 0
+exec: pid 288 com.apple.audio.
+exit: pid 288 xpcproxy status 0
+exec: pid 271 com.apple.geod
+exit: pid 271 xpcproxy status 0
+exec: pid 289 xpcproxy
+exec: pid 290 xpcproxy
+exec: pid 289 com.apple.hiserv
+exit: pid 289 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.ViewBridgeAuxiliary | 65285
+exec: pid 290 ViewBridgeAuxili
+exit: pid 290 xpcproxy status 0
+exec: pid 280 com.apple.AppleU
+exit: pid 269 xpcproxy status 0
+exit: pid 287 xpcproxy status 0
+[opd2513] exit pid=294 name=com.apple.audio. status=0
+exit: pid 288 com.apple.audio. status 0
+DK: IOUserDockChannelSerial-0x100000262 server launched, validating
+exit: pid 132 ionodecache status 0
+exec: pid 291 xpcproxy
+iceland-usb: diag t=55s stg=12 irqs=0 pwrOn=0 DSTS=0x00d3e174 DALEPENA=0x0000000f GEVNT=0x00000000
+exec: pid 292 systemstats
+memorystatus: systemstats [292] is neither clean (0x0) nor assertion-less (0x84) and cannot therefore be idle - overriding to pri 30
+iceland-gpu: live t=51s opens=3 cls=2 bad=0 calls=77 ext=78(sel=7,st=0x0) sub=7 ret=7 opener=WindowServer grants=1
+exec: pid 293 xpcproxy
+exec: pid 294 xpcproxy
+exec: pid 294 com.apple.audio.
+exit: pid 294 xpcproxy status 0
+exec: pid 295 xpcproxy
+exec: pid 296 xpcproxy
+exit: pid 294 com.apple.audio. status 0
+exec: pid 291 secinitd
+exit: pid 291 xpcproxy status 0
+exec: pid 295 com.apple.audio.
+exit: pid 295 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.audio.DriverHelper | 65285
+exec: pid 296 com.apple.audio.
+exit: pid 296 xpcproxy status 0
+pid 295[com.apple.audio.] wiring executable range from 0x100306000 to 0x10030a000: rejected to preserve code-signing
+exec: pid 297 xpcproxy
+exec: pid 293 distnoted
+exit: pid 293 xpcproxy status 0
+exec: pid 298 xpcproxy
+exec: pid 298 cfprefsd
+exit: pid 298 xpcproxy status 0
+exec: pid 299 xpcproxy
+exec: pid 299 AudioComponentRe
+exit: pid 299 xpcproxy status 0
+exec: pid 297 distnoted
+exit: pid 297 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.sysmond | 65285
+exec: pid 249 UserEventAgent
+exit: pid 249 xpcproxy status 0
+exec: pid 300 xpcproxy
+exec: pid 268 sysmond
+exit: pid 268 xpcproxy status 0
+exec: pid 300 trustd
+exit: pid 300 xpcproxy status 0
+exec: pid 272 com.apple.Mobile
+exit: pid 272 xpcproxy status 0
+exec: pid 301 xpcproxy
+exec: pid 301 suhelperd
+exit: pid 301 xpcproxy status 0
+IOKit busy 2: IOHIDInterface(IOHIDInterface,1,m) IOHIDInterface(IOHIDInterface,1,m) IOUserResources(IOUserResources,1,-)
+iceland-fb: t=60s val=0(acc=0 rej=0 R=0) xfer=0(st=0xffffffff) copy=0 ret=0 stat=[0,0,0,0,0] pm=(2,0,1) pwr=(0,1,1,0) vs=[0,0,0,1] px=(nz=3 p0=0x0 mid=0x0)
+tx_flush:1344: disk4 xid 4140 tx stats: # 20 owait 7 7228us finish 20 bar2 20 f 2 enter 120 fq 31 108 114us close 7us prep 81us flush 7758us
+DK: AppleUserHIDEventDriver-0x100000265 server launched, validating
+DK: IOUserDockChannelSerial-0x100000262::start(IOUserResources-0x100000120) ok
+NativeHidInput:0x1000001e6 open by AppleUserHIDEventDriver:0x100000265 (0x0)
+DK: AppleUserHIDEventDriver-0x100000265::start(IOHIDInterface-0x1000001eb) ok
+DK: IOUserServer(com.apple.driverkit.AppleUserHIDDrivers-0x100000263)-0x10000026d::systemPower(0x30) effective 1 current 1
+_process_matches_constraint: error: Requirement not satisfied: Constraint not matched
+exec: pid 302 xpcproxy
+exec: pid 303 xpcproxy
+exec: pid 303 bootinstalld
+exit: pid 303 xpcproxy status 0
+AMFI: [non-fatal] unable to accelerate context: com.apple.audio.SandboxHelper | 65285
+exec: pid 302 com.apple.audio.
+exit: pid 302 xpcproxy status 0
+exec: pid 304 xpcproxy
+exec: pid 304 containermanager
+exit: pid 304 xpcproxy status 0
+exec: pid 305 xpcproxy
+exec: pid 306 xpcproxy
+iceland-gpu: live t=54s opens=5 cls=2 bad=0 calls=85 ext=88(sel=7,st=0x0) sub=7 ret=7 opener=Installer Progre grants=3
+exec: pid 307 xpcproxy
+exec: pid 307 com.apple.Mobile
+exit: pid 307 xpcproxy status 0
+exec: pid 306 SetStoreUpdateSe
+exit: [opd2513] exit pid=226 name=killall status=1
+[opd2513] exit pid=313 name=killall status=1
+[opd2513] exit pid=159 name=smb-sync-prefere status=0
+[opd2513] exit pid=318 name=xpcproxy status=78
+[opd2513] exit pid=179 name=kmutil status=29
+[opd2513] exit pid=171 name=kextload status=29
+[opd2513] exit pid=169 name=automount status=1
+[opd2513] exit pid=323 name=kmutil status=29
+[opd2513] exit pid=322 name=kextload status=29
+[opd2513] exit pid=321 name=automount status=1
+[opd2513] exit pid=326 name=kmutil status=29
+[opd2513] exit pid=327 name=xpcproxy status=78
+[opd2513] exit pid=325 name=kextload status=29
+[opd2513] exit pid=324 name=automount status=1
+[opd2513] exit pid=241 name=ManagedClient status=0
+[opd2513] exit pid=334 name=xpcproxy status=78
+[opd2513] exit pid=335 name=xpcproxy status=78
+[opd2513] exit pid=336 name=xpcproxy status=78
+[opd2513] exit pid=337 name=xpcproxy status=78
+[opd2513] exit pid=338 name=xpcproxy status=78
+[opd2513] exit pid=339 name=xpcproxy status=78
+[opd2513] exit pid=340 name=xpcproxy status=78
+[opd2513] exit pid=341 name=xpcproxy status=78
+[opd2513] exit pid=173 name=digest-service status=0
+[opd2513] exit pid=189 name=trustdFileHelper status=0
+[opd2513] exit pid=181 name=systemkeychain status=0
+[opd2513] exit pid=342 name=xpcproxy status=78
+[opd2513] exit pid=348 name=xpcproxy status=78

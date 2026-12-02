@@ -1,0 +1,232 @@
+diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
+index 72d3561..49f12df 100644
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -722,6 +722,9 @@ arm_init_cpu(
+ #ifdef __arm64__
+ 	configure_timer_apple_regs();
+ 	configure_misc_apple_regs(false);
++	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
++	set_tcr(TCR_EL1_USER);
++	flush_core_tlb();
+ #endif
+ #if HAS_ARM_FEAT_SME
+ 	if (enable_sme) {
+diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+index 944407c..0eccecb 100644
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -235,6 +235,48 @@ const struct page_table_level_info pmap_table_level_info_4k[] =
+ 	}
+ };
+ 
++#if !defined(__ARM_16K_PG__) && XNU_TARGET_OS_OSX
++const struct page_table_level_info pmap_table_level_info_4k_user[] =
++{
++	[0] = {
++		.size       = ARM_4K_TT_L0_SIZE,
++		.offmask    = ARM_4K_TT_L0_OFFMASK,
++		.shift      = ARM_4K_TT_L0_SHIFT,
++		.index_mask = 0x00007f8000000000ULL,
++		.valid_mask = ARM_TTE_VALID,
++		.type_mask  = ARM_TTE_TYPE_MASK,
++		.type_block = ARM_TTE_TYPE_BLOCK
++	},
++	[1] = {
++		.size       = ARM_4K_TT_L1_SIZE,
++		.offmask    = ARM_4K_TT_L1_OFFMASK,
++		.shift      = ARM_4K_TT_L1_SHIFT,
++		.index_mask = ARM_4K_TT_L1_INDEX_MASK,
++		.valid_mask = ARM_TTE_VALID,
++		.type_mask  = ARM_TTE_TYPE_MASK,
++		.type_block = ARM_TTE_TYPE_BLOCK
++	},
++	[2] = {
++		.size       = ARM_4K_TT_L2_SIZE,
++		.offmask    = ARM_4K_TT_L2_OFFMASK,
++		.shift      = ARM_4K_TT_L2_SHIFT,
++		.index_mask = ARM_4K_TT_L2_INDEX_MASK,
++		.valid_mask = ARM_TTE_VALID,
++		.type_mask  = ARM_TTE_TYPE_MASK,
++		.type_block = ARM_TTE_TYPE_BLOCK
++	},
++	[3] = {
++		.size       = ARM_4K_TT_L3_SIZE,
++		.offmask    = ARM_4K_TT_L3_OFFMASK,
++		.shift      = ARM_4K_TT_L3_SHIFT,
++		.index_mask = ARM_4K_TT_L3_INDEX_MASK,
++		.valid_mask = ARM_PTE_TYPE_VALID,
++		.type_mask  = ARM_TTE_TYPE_MASK,
++		.type_block = ARM_TTE_TYPE_L3BLOCK
++	}
++};
++#endif
++
+ const struct page_table_level_info pmap_table_level_info_4k_stage2[] =
+ {
+ 	[0] = { /* Unused */
+@@ -280,8 +322,13 @@ const struct page_table_level_info pmap_table_level_info_4k_stage2[] =
+ };
+ 
+ const struct page_table_attr pmap_pt_attr_4k = {
++#if !defined(__ARM_16K_PG__) && XNU_TARGET_OS_OSX
++	.pta_level_info = pmap_table_level_info_4k_user,
++	.pta_root_level = (T0SZ_USER - 16) / 9,
++#else
+ 	.pta_level_info = pmap_table_level_info_4k,
+ 	.pta_root_level = (T0SZ_BOOT - 16) / 9,
++#endif
+ #if __ARM_MIXED_PAGE_SIZE__
+ 	.pta_commpage_level = PMAP_TT_L2_LEVEL,
+ #else /* __ARM_MIXED_PAGE_SIZE__ */
+@@ -305,9 +352,33 @@ const struct page_table_attr pmap_pt_attr_4k = {
+ 	.pta_page_size  = 4096,
+ 	.pta_pagezero_size = 4096,
+ 	.pta_page_shift = 12,
++#if !defined(__ARM_16K_PG__) && XNU_TARGET_OS_OSX
++	.pta_va_valid_mask = ARM_PTE_T0_REGION_MASK(TCR_EL1_USER),
++#else
+ 	.pta_va_valid_mask = ARM_PTE_T0_REGION_MASK(TCR_EL1_4KB),
++#endif
+ };
+ 
++#if !defined(__ARM_16K_PG__) && XNU_TARGET_OS_OSX
++const struct page_table_attr pmap_pt_attr_4k_kern = {
++	.pta_level_info = pmap_table_level_info_4k,
++	.pta_root_level = (T1SZ_BOOT - 16) / 9,
++	.pta_commpage_level = PMAP_TT_L1_LEVEL,
++	.pta_max_level  = PMAP_TT_L3_LEVEL,
++	.pta_ops = &native_pt_ops,
++	.ap_ro = ARM_PTE_AP(AP_RORO),
++	.ap_rw = ARM_PTE_AP(AP_RWRW),
++	.ap_rona = ARM_PTE_AP(AP_RONA),
++	.ap_rwna = ARM_PTE_AP(AP_RWNA),
++	.ap_xn = ARM_PTE_PNX | ARM_PTE_NX,
++	.ap_x = ARM_PTE_PNX,
++	.pta_page_size  = 4096,
++	.pta_pagezero_size = 4096,
++	.pta_page_shift = 12,
++	.pta_va_valid_mask = ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT),
++};
++#endif
++
+ const struct page_table_attr pmap_pt_attr_16k = {
+ 	.pta_level_info = pmap_table_level_info_16k,
+ 	.pta_root_level = PMAP_TT_L1_LEVEL,
+@@ -2283,7 +2354,11 @@ pmap_bootstrap(
+ 	 *	Initialize the kernel pmap.
+ 	 */
+ #if ARM_PARAMETERIZED_PMAP
++#if !defined(__ARM_16K_PG__) && XNU_TARGET_OS_OSX
++	kernel_pmap->pmap_pt_attr = &pmap_pt_attr_4k_kern;
++#else
+ 	kernel_pmap->pmap_pt_attr = native_pt_attr;
++#endif
+ #endif /* ARM_PARAMETERIZED_PMAP */
+ #if HAS_APPLE_PAC
+ 	kernel_pmap->disable_jop = 0;
+@@ -8066,6 +8141,10 @@ pmap_switch_user_ttb(pmap_t pmap, pmap_cpu_data_t *cpu_data_ptr)
+ 	if ((pmap != kernel_pmap) && (pmap_get_pt_attr(pmap)->pta_tcr_value != get_tcr())) {
+ 		set_tcr(pmap_get_pt_attr(pmap)->pta_tcr_value);
+ 	}
++#elif !defined(__ARM_16K_PG__) && XNU_TARGET_OS_OSX
++	if ((pmap != kernel_pmap) && (get_tcr() != TCR_EL1_USER)) {
++		set_tcr(TCR_EL1_USER);
++	}
+ #endif /* __ARM_MIXED_PAGE_SIZE__ */
+ 
+ 
+@@ -13081,7 +13160,7 @@ pmap_user_va_bits(pmap_t pmap __unused)
+ 	uint64_t tcr_value = pmap_get_pt_attr(pmap)->pta_tcr_value;
+ 	return 64 - ((tcr_value >> TCR_T0SZ_SHIFT) & TCR_TSZ_MASK);
+ #else
+-	return 64 - T0SZ_BOOT;
++	return 64 - T0SZ_USER;
+ #endif
+ }
+ 
+diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
+index c0f7f28..434faa0 100644
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -125,7 +125,7 @@ SECURITY_READ_ONLY_LATE(vm_offset_t) vm_kernelcache_top;
+ SECURITY_READ_ONLY_LATE(unsigned long) gVirtBase;
+ SECURITY_READ_ONLY_LATE(unsigned long) gPhysBase;
+ SECURITY_READ_ONLY_LATE(unsigned long) gPhysSize;
+-SECURITY_READ_ONLY_LATE(unsigned long) gT0Sz = T0SZ_BOOT;
++SECURITY_READ_ONLY_LATE(unsigned long) gT0Sz = T0SZ_USER;
+ SECURITY_READ_ONLY_LATE(unsigned long) gT1Sz = T1SZ_BOOT;
+ 
+ /* 23543331 - step 1 of kext / kernel __TEXT and __DATA colocation is to move
+@@ -2550,6 +2550,7 @@ arm_vm_init(uint64_t memory_size, boot_args * args)
+ #endif
+ 
+ 	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
++	set_tcr(TCR_EL1_USER);
+ 
+ 	flush_mmu_tlb();
+ 	kva_active = TRUE;
+diff --git a/osfmk/arm64/proc_reg.h b/osfmk/arm64/proc_reg.h
+index 51fdc9d..09fe17f 100644
+--- a/osfmk/arm64/proc_reg.h
++++ b/osfmk/arm64/proc_reg.h
+@@ -1182,6 +1182,14 @@
+ #define TCR_EL1_4KB  (TCR_EL1_BASE | (T1SZ_BOOT << TCR_T1SZ_SHIFT) | (TCR_TG0_GRANULE_4KB))
+ #define TCR_EL1_16KB (TCR_EL1_BASE | (T1SZ_BOOT << TCR_T1SZ_SHIFT) | (TCR_TG0_GRANULE_16KB))
+ 
++#if !defined(__ARM_16K_PG__) && XNU_TARGET_OS_OSX
++#define T0SZ_USER    17ULL
++#define TCR_EL1_USER ((TCR_EL1_BOOT & ~(TCR_T0SZ_MASK << TCR_T0SZ_SHIFT)) | (T0SZ_USER << TCR_T0SZ_SHIFT))
++#else
++#define T0SZ_USER    T0SZ_BOOT
++#define TCR_EL1_USER TCR_EL1_BOOT
++#endif
++
+ /*
+  * Bit 55 of the VA is used to select which TTBR to use during a translation table walk.
+  */
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+index 31c4cc5..ad6937a 100644
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -1674,7 +1674,7 @@ user_fault_matches_pac_error_code(vm_offset_t fault_addr, uint64_t pc, bool data
+ 		 * EnhancedPAC2 CPUs don't encode error codes at fixed positions, so
+ 		 * treat all non-canonical address bits like potential poison bits.
+ 		 */
+-		uint64_t mask = fault_addr_bitmask(64 - T0SZ_BOOT, 54);
++		uint64_t mask = fault_addr_bitmask(64 - T0SZ_USER, 54);
+ 		if (!tbi) {
+ 			mask |= fault_addr_bitmask(56, 63);
+ 		}
+diff --git a/osfmk/mach/arm/vm_param.h b/osfmk/mach/arm/vm_param.h
+index 2adbe8b..dc775f8 100644
+--- a/osfmk/mach/arm/vm_param.h
++++ b/osfmk/mach/arm/vm_param.h
+@@ -302,7 +302,7 @@ extern int PAGE_SHIFT_CONST;
+ 
+ #if XNU_KERNEL_PRIVATE
+ #define VM_KERNEL_STRIP_MASK            (-1ULL << (64 - T1SZ_BOOT))
+-#define VM_USER_STRIP_MASK              (-1ULL >> (T0SZ_BOOT))
++#define VM_USER_STRIP_MASK              (-1ULL >> (T0SZ_USER))
+ #define _VM_KERNEL_STRIP_PTR(_va)       ({((_va) & 1ULL << 55) ? ((_va) | VM_KERNEL_STRIP_MASK) : ((_va) & VM_USER_STRIP_MASK);})
+ #else /* XNU_KERNEL_PRIVATE */
+ 
+diff --git a/pexpert/pexpert/arm64/BCM2837.h b/pexpert/pexpert/arm64/BCM2837.h
+index 5a5574e..8858702 100644
+--- a/pexpert/pexpert/arm64/BCM2837.h
++++ b/pexpert/pexpert/arm64/BCM2837.h
+@@ -16,7 +16,13 @@
+ #define __ARM_VFP__               4
+ #define __ARM_COHERENT_CACHE__    1
+ #define __ARM_DEBUG__             7
+-#define __ARM64_PMAP_SUBPAGE_L1__ 1
++/*
++ * Full 4 KiB L1 page table (T1SZ_BOOT=25 -> 39-bit / 512 GiB kernel VA) paired with
++ * ARM_PARAMETERIZED_PMAP so user pmaps run 4-level L0->L1->L2->L3 47-bit TTBR0
++ * (T0SZ_USER=17 -> 128 TiB user VA, PAC bits strictly in [63:47], matching macOS arm64e
++ * libobjc FAST_DATA_MASK=0x00007ffffffffff8 and xzone malloc 455..512 GiB range groups).
++ */
++#define ARM_PARAMETERIZED_PMAP    1
+ 
+ /* Native ARMv8.1+ targets select PAN explicitly; the original A53 target has none. */
+ #if defined(XNU_NATIVE_PAN) && XNU_NATIVE_PAN

@@ -9,10 +9,10 @@ description = "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 16 GB RAM, 3392x2
 kit = "iceland"
 
 [userdata]
-# Live sda (LUN 0) GPT userdata partition (evidence/phase0/ufs_lun_gpt.txt).
-# Phase 5 will carve a dedicated non-overlapping UniXNU root partition and update these LBAs before flashing.
-first_lba = 4444908
-last_lba = 124444666
+# Dedicated non-overlapping 300.000 GiB UniXNU partition (sda16 "unixnu", verified post-reboot 2026-12-01).
+# Android 16 userdata (sda15) cleanly occupies LBA 4444908..45801215 (157.762 GiB); rawdump (sda11) is 49736..115271.
+first_lba = 45801216
+last_lba = 124444415
 lba_bytes = 4096
 
 [components]
@@ -29,6 +29,8 @@ include = [
   "RamBlock",
   "VerifiedRoot",
   "ArmSmmu4K",
+  "AdrenoFirmware",
+  "AdrenoPM4",
 ]
 
 [kernel]
@@ -45,6 +47,9 @@ archives = [
   "build-libpthread-kernel.py",
   "component:RamBlock",
   "component:AppleKeyStoreState",
+  "/mnt/e/unixnu-pad3pro-macos/checkouts/UniXNU-iceland/package/build-iceland-source-storage.py",
+  "/mnt/e/unixnu-pad3pro-macos/checkouts/UniXNU-iceland/package/build-iceland-legacy-display.py",
+  "/mnt/e/unixnu-pad3pro-macos/checkouts/UniXNU-iceland/package/build-iceland-adreno840.py",
 ]
 
 [device_tree]
@@ -85,6 +90,9 @@ BUILDID_STRING = "iceland-macos"
 OPD2513_UFS_AUTOREBOOT = "0"
 OPD2513_WDT_SELFTEST = "1"
 
+[adt.product.string]
+"artwork-display-gamut" = "sRGB"
+
 [adt.defaults.u32]
 sleep-disabled = 1
 vmm-present = 1
@@ -101,6 +109,10 @@ loader = "firmware"
 title = "UniXNU macOS (OPD2513)"
 tools = true
 panic_screen = true
+text_fixups = [
+  "dyld_shared_cache_arm64e.03,5de1134,08060037,1f2003d5",
+  "dyld_shared_cache_arm64e.03,5b6ce84,8a782036,2a062036",
+]
 kernel_args = [
   "-v",
   "serial=3",
@@ -109,8 +121,13 @@ kernel_args = [
   "exec-log=1",
   "boot-progress=2",
   "timebase-hz=24000000",
+  "timebase-user=1",
   "acm_fastsim=1",
   "apfs-boot-shim=1",
+  "cs-lazy=1",
+  "boot-payload-release=1",
+  "use_contiguous_hint=0",
+  "interrupt-masked-debug-mode=0",
   "opd2513-ufs-test=1",
   "opd2513-panic-reboot=1",
 ]
@@ -123,6 +140,8 @@ owned_memory_size = "0x180000000"
 owned_memory_excluded_ranges = 64
 loader_inputs = true
 owned_memory_outside_ranges = 64
+packed_data_ramdisk = true
+persistent_data = true
 
 [payload.runtime]
 tool = "scripts/build-boot-runtime.py"

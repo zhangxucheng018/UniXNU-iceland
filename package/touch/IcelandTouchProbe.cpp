@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// OnePlus Pad 3 Pro (OPD2513 / SM8850P) NT36536 Touch Controller Bring-Up Probe.
+// Uses QcomGeniSpi in PIO/FIFO mode (zero SMMU access, Gunyah EL2 safe).
+// Boot args: touch=1..4 (1=GCC/TLMM snapshot, 2=clocks+pins+GENI info, 3=SPI init+NT36536 chip ID, 4=FW download+coord scan)
+#include <IOKit/IOService.h>
+#include <IOKit/IOLib.h>
+#include <IOKit/IOMemoryDescriptor.h>
+#include <libkern/c++/OSSharedPtr.h>
+#include <kern/thread.h>
+#include <kern/clock.h>
+#include <pexpert/pexpert.h>
+#include <string.h>
+
+extern "C" {
+#include "GeniSpi.h"
+#include "IcelandTouchBoard.h"
+#include "IcelandNvtProtocol.h"
+
+extern const uint8_t iceland_touch_fw[];
+extern const uint32_t iceland_touch_fw_size;
+
+// Shared seqlock touch finger state consumed by NativeHidInput.cpp (ShengHidInput).
+volatile uint32_t native_touch_seq = 0;
+volatile uint32_t native_touch_count = 0;
+volatile uint32_t native_touch_hid_reports = 0;
+volatile int native_touch_xs[12] = {};
+volatile int native_touch_ys[12] = {};
+volatile int native_touch_ids[12] = {};
+
+static void (*gTouchSinkFn)(void *) = nullptr;
+static void *gTouchSinkCtx = nullptr;
+void native_touch_set_sink(void (*fn)(void *), void *ctx) {
+    gTouchSinkCtx = ctx;
+    __atomic_store_n(&gTouchSinkFn, fn, __ATOMIC_RELEASE);
+}
+}
+
+namespace {
+struct Region { OSSharedPtr<IOMemoryMap> keep; uintptr_t va = 0; };
+
+bool mapRegion(uint64_t phys, uint64_t len, Region &r) {
+    IODeviceMemory *m = IODeviceMemory::withRange(phys, len);
+    if (!m) return false;
+    r.keep = OSSharedPtr<IOMemoryMap>(m->map(kIOMapAnywhere | kIOMapInhibitCache), OSNoRetain);
+    m->release();
+    r.va = r.keep ? static_cast<uintptr_t>(r.keep->getVirtualAddress()) : 0;
+    return r.va != 0;
+}
+
+uint32_t rd32(uintptr_t base, uint32_t off) { return *reinterpret_cast<volatile uint32_t *>(base + off); }
+void wr32(uintptr_t base, uint32_t off, uint32_t v) {
+    *reinterpret_cast<volatile uint32_t *>(base + off) = v;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+uint32_t geniRd(void *ctx, uint32_t off) { return rd32(reinterpret_cast<uintptr_t>(ctx), off); }
+void geniWr(void *ctx, uint32_t off, uint32_t v) { wr32(reinterpret_cast<uintptr_t>(ctx), off, v); }
+void geniDelayUs(void *, unsigned us) {
+    if (us > 50) { IODelay(us); return; }
+    uint64_t f = 0, s = 0, n = 0;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    __asm__ volatile("isb\n\tmrs %0, cntpct_el0" : "=r"(s));
+    uint64_t ticks = (f ? f : 19200000ULL) * us / 1000000ULL + 1;
+    do { __asm__ volatile("isb\n\tmrs %0, cntpct_el0" : "=r"(n)); } while (n - s < ticks);
+}
+
+struct TouchSession {
+    Region gccVote, gccHalt, gccS0, tlmmSpi, tlmmIrq, wrapper, se;
+    struct geni_spi spi;
+    struct nvt_bus bus;
+    struct nvt_chip chip;
+    uint8_t *scratch = nullptr;
+    uint8_t *rxbuf = nullptr;
+    uint64_t levelHz[TB_DFS_LEVELS];
+    struct tb_clock_choice clk;
+};
+
+int nvtBusXfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len) {
+    TouchSession *s = static_cast<TouchSession *>(ctx);
+    return geni_spi_transfer(&s->spi, tx, rx, len, 0);
+}
+
+void nvtBusDelayMs(void *, unsigned ms) {
+    if (ms) IOSleep(ms);
+}
+
+void publishFingers(const struct nvt_finger fingers[NVT_MAX_FINGERS], unsigned count, uint16_t maxX, uint16_t maxY) {
+    if (!maxX) maxX = TB_PANEL_X_MAX;
+    if (!maxY) maxY = TB_PANEL_Y_MAX;
+    if (count > 10u) count = 10u;
+    uint32_t seq = __atomic_load_n(&native_touch_seq, __ATOMIC_RELAXED);
+    __atomic_store_n(&native_touch_seq, seq + 1u, __ATOMIC_RELEASE);
+    native_touch_count = count;
+    for (unsigned i = 0; i < count; ++i) {
+        // Normalize raw IC coordinates to 0..32767 for NativeHidInput (Report 3).
+        uint32_t nx = (uint32_t)fingers[i].x * 32767u / maxX;
+        uint32_t ny = (uint32_t)fingers[i].y * 32767u / maxY;
+        if (nx > 32767u) nx = 32767u;
+        if (ny > 32767u) ny = 32767u;
+        native_touch_xs[i]  = (int)nx;
+        native_touch_ys[i]  = (int)ny;
+        native_touch_ids[i] = (int)fingers[i].id;
+    }
+    __atomic_store_n(&native_touch_seq, seq + 2u, __ATOMIC_RELEASE);
+    void (*fn)(void *) = __atomic_load_n(&gTouchSinkFn, __ATOMIC_ACQUIRE);
+    if (fn) fn(gTouchSinkCtx);
+}
+
+void touchWorker(void *arg, wait_result_t) {
+    const unsigned stage = static_cast<unsigned>(reinterpret_cast<uintptr_t>(arg));
+    IOSleep(2000);
+    IOLog("iceland-touch: starting NT36536 bring-up (stage=%u, fw=%u bytes)\n", stage, (unsigned)iceland_touch_fw_size);
+
+    TouchSession *s = static_cast<TouchSession *>(IOMalloc(sizeof(TouchSession)));
+    if (!s) { IOLog("iceland-touch: OOM session\n"); thread_terminate(current_thread()); return; }
+    memset(s, 0, sizeof(*s));
+
+    // Map GCC pages, TLMM pages, QUP4 wrapper, and SPI SE0
+    const bool okMap =
+        mapRegion(TB_GCC_BASE + (TB_GCC_VOTE_ENABLE & ~0xfffu), 0x1000, s->gccVote) &&
+        mapRegion(TB_GCC_BASE + (TB_HALT_M_AHB & ~0xfffu), 0x1000, s->gccHalt) &&
+        mapRegion(TB_GCC_BASE + (TB_S0_RCG & ~0xfffu), 0x1000, s->gccS0) &&
+        mapRegion(TB_TLMM_BASE + tb_tlmm_ctl(TB_GPIO_SPI_MISO), 4u * TB_GPIO_STRIDE, s->tlmmSpi) &&
+        mapRegion(TB_TLMM_BASE + tb_tlmm_ctl(TB_GPIO_IRQ), TB_GPIO_STRIDE, s->tlmmIrq) &&
+        mapRegion(TB_QUP_WRAPPER_BASE, 0x1000, s->wrapper) &&
+        mapRegion(TB_SE_BASE, TB_SE_SIZE, s->se);
+    if (!okMap) {
+        IOLog("iceland-touch: MMIO map failed\n");
+        thread_terminate(current_thread());
+        return;
+    }
+
+    const uint32_t voteOff = TB_GCC_VOTE_ENABLE & 0xfffu;
+    const uint32_t s0HaltOff = TB_HALT_S0 & 0xfffu;
+    const uint32_t s0RcgOff = TB_S0_RCG & 0xfffu;
+    const uint32_t voteBefore = rd32(s->gccVote.va, voteOff);
+    const uint32_t dfsrBefore = rd32(s->gccS0.va, s0RcgOff + TB_RCG_DFSR_CMD);
+    for (unsigned l = 0; l < TB_DFS_LEVELS; ++l) {
+        uint32_t cfg = rd32(s->gccS0.va, s0RcgOff + TB_RCG_PERF_CFG(l));
+        uint32_t mr  = rd32(s->gccS0.va, s0RcgOff + TB_RCG_PERF_M(l));
+        uint32_t nr  = rd32(s->gccS0.va, s0RcgOff + TB_RCG_PERF_N(l));
+        s->levelHz[l] = tb_dfs_level_hz(cfg, mr, nr);
+    }
+    const uint32_t pin48 = rd32(s->tlmmSpi.va, 0);
+    const uint32_t pinIrq = rd32(s->tlmmIrq.va, 0);
+    IOLog("iceland-touch: stage1 vote=0x%08x dfsr=0x%08x pin48=0x%08x pin158=0x%08x dfs0=%llu dfs1=%llu\n",
+          voteBefore, dfsrBefore, pin48, pinIrq,
+          (unsigned long long)s->levelHz[0], (unsigned long long)s->levelHz[1]);
+    if (stage < 2u) { thread_terminate(current_thread()); return; }
+
+    // Stage 2: Vote QUP4 clocks, wait for CBCR clear, configure SPI GPIOs 48..51 & IRQ 158
+    wr32(s->gccVote.va, voteOff, voteBefore | TB_VOTE_ALL);
+    const uint32_t halts[4] = {
+        TB_HALT_M_AHB & 0xfffu, TB_HALT_S_AHB & 0xfffu,
+        TB_HALT_CORE & 0xfffu, TB_HALT_CORE_2X & 0xfffu
+    };
+    unsigned clkOk = 0;
+    for (unsigned t = 0; t < 200u; ++t) {
+        bool off = (rd32(s->gccS0.va, s0HaltOff) & TB_CBCR_CLK_OFF) != 0;
+        for (unsigned i = 0; i < 4u; ++i)
+            if (rd32(s->gccHalt.va, halts[i]) & TB_CBCR_CLK_OFF) off = true;
+        if (!off) { clkOk = 1; break; }
+        geniDelayUs(nullptr, 20);
+    }
+    for (unsigned g = 0; g < 4u; ++g) {
+        const uint32_t cur = rd32(s->tlmmSpi.va, g * TB_GPIO_STRIDE);
+        uint32_t cfg = tb_pin_cfg(TB_FUNC_QUP4_SE0, TB_DRIVE_6MA);
+        // SM8850P (pinctrl-kaanapali.c): GPIO 48..51 have egpio_present=BIT(11), egpio_enable=BIT(12).
+        // Setting BIT(12) claims APPS TLMM ownership so QUP4 SE0 drives the physical SPI pads!
+        if (cur & (1u << 11)) cfg |= (1u << 12);
+        wr32(s->tlmmSpi.va, g * TB_GPIO_STRIDE, cfg);
+    }
+    wr32(s->tlmmIrq.va, 0, tb_pin_cfg(0u, 0u));
+    const uint32_t pin48After = rd32(s->tlmmSpi.va, 0u);
+    const uint32_t pin51After = rd32(s->tlmmSpi.va, 3u * TB_GPIO_STRIDE);
+
+    s->spi.se = { reinterpret_cast<void *>(s->se.va), geniRd, geniWr, geniDelayUs };
+    s->spi.wrapper = { reinterpret_cast<void *>(s->wrapper.va), geniRd, geniWr, geniDelayUs };
+    s->spi.use_dma = 0;             // Pure PIO/FIFO mode -> zero SMMU access!
+    s->spi.poll_only = 1;
+    s->spi.allow_fifo_disabled = 1;
+    s->spi.poll_limit = 500000u;
+
+    int rc = clkOk ? geni_spi_read_info(&s->spi) : -1;
+    IOLog("iceland-touch: stage2 clkOk=%u pin48=0x%08x pin51=0x%08x geni_info rc=%d proto=%u fw=0x%x fifo=%ux%u ifdis=0x%x qup=0x%x\n",
+          clkOk, pin48After, pin51After, rc, s->spi.info.protocol, s->spi.info.fw_revision,
+          s->spi.info.tx_fifo_depth, s->spi.info.fifo_width_bits,
+          s->spi.info.if_disable, s->spi.info.qup_hw_version);
+    if (stage < 3u || !clkOk || rc != 0) { thread_terminate(current_thread()); return; }
+
+    // Stage 3: Init GENI SPI + clock + identify NT36536 silicon (TDDI in-cell shares LCD power/reset)
+    rc = geni_spi_init(&s->spi);
+    if (rc != 0) {
+        IOLog("iceland-touch: geni_spi_init failed rc=%d\n", rc);
+        thread_terminate(current_thread());
+        return;
+    }
+
+    const unsigned os = s->spi.oversampling ? s->spi.oversampling : 1u;
+    const unsigned idHz = 4000000u;
+    if (tb_choose_clock(s->levelHz, TB_DFS_LEVELS, os, idHz, &s->clk) != 0) {
+        s->clk = {0u, 1u, 19200000ULL, 19200000ULL / os};
+    }
+    rc = geni_spi_setup(&s->spi, TB_SPI_MODE, 0u);
+    if (!rc) rc = geni_spi_set_clock(&s->spi, idHz, (unsigned)s->clk.sclk_hz, s->clk.level);
+    IOLog("iceland-touch: stage3 spi setup/clk rc=%d level=%u sclk=%llu actual=%llu os=%u\n",
+          rc, s->clk.level, (unsigned long long)s->clk.sclk_hz, (unsigned long long)s->clk.actual_hz, os);
+    if (rc != 0) { thread_terminate(current_thread()); return; }
+
+    s->scratch = static_cast<uint8_t *>(IOMalloc(NVT_TRANSFER_LEN + 16u));
+    s->rxbuf   = static_cast<uint8_t *>(IOMalloc(NVT_READ_MAX + 16u));
+    if (!s->scratch || !s->rxbuf) {
+        IOLog("iceland-touch: OOM scratch/rxbuf\n");
+        thread_terminate(current_thread());
+        return;
+    }
+    s->bus = { s, nvtBusXfer, nvtBusDelayMs };
+    s->chip.bus = &s->bus;
+    s->chip.scratch = s->scratch;
+    s->chip.rxbuf = s->rxbuf;
+
+    rc = nvt_identify_nt36536(&s->chip);
+    IOLog("iceland-touch: stage3 nvt_identify rc=%d id=%02x %02x %02x %02x %02x %02x cascade=%d map=%s\n",
+          rc, s->chip.id[0], s->chip.id[1], s->chip.id[2], s->chip.id[3], s->chip.id[4], s->chip.id[5],
+          s->chip.cascade, s->chip.map ? s->chip.map->name : "none");
+    if (stage < 4u || rc != 0) { thread_terminate(current_thread()); return; }
+
+    // Stay at 4 MHz SPI (verified clean ID readback) for reliable NT36536 cascade firmware download
+
+    // Stage 4: Parse + download embedded NT36536 firmware + verify fw_ver/PID + start coordinate loop
+    struct nvt_fw fw;
+    rc = nvt_fw_parse_nt36536(&fw, iceland_touch_fw, iceland_touch_fw_size);
+    IOLog("iceland-touch: stage4 fw_parse rc=%d parts=%u casc2=%d ilm=0x%x dlm=0x%x\n",
+          rc, fw.count, fw.cascade_2nd_header,
+          fw.count > 0 ? fw.part[0].size : 0u, fw.count > 1 ? fw.part[1].size : 0u);
+    if (rc != 0) { thread_terminate(current_thread()); return; }
+
+    rc = nvt_download_firmware_nt36536(&s->chip, &fw);
+    IOLog("iceland-touch: stage4 fw_download rc=%d att=%u stg=%u polls=%u crcf=0x%02x ilm=%08x/%08x dlm=%08x/%08x rst=%02x evbuf=0x%x\n",
+          rc, s->chip.dl_attempt, s->chip.dl_stage, s->chip.dl_polls, s->chip.crc_flags,
+          s->chip.crc_golden[0], s->chip.crc_result[0],
+          s->chip.crc_golden[1], s->chip.crc_result[1],
+          s->chip.dl_reset_state[0], s->chip.event_buf_addr);
+    if (rc != 0) { thread_terminate(current_thread()); return; }
+
+    struct nvt_fw_info info;
+    int infoRc = nvt_get_fw_info_nt36536(&s->chip, &info);
+    IOLog("iceland-touch: stage4 fw_info rc=%d ver=0x%02x type=0x%02x prot=0x%02x PID=0x%04x max=%ux%u txrx=%ux%u\n",
+          infoRc, info.fw_ver, info.fw_type, info.fw_eventbuf_prot, info.pid,
+          info.abs_x_max, info.abs_y_max, info.x_num, info.y_num);
+
+    // Coordinate poll loop (GPIO 158 falling/low-active IRQ poll at 8ms / 120 Hz)
+    uint8_t raw[NVT_COORD_BUF_LEN];
+    struct nvt_finger fingers[NVT_MAX_FINGERS];
+    unsigned prevCount = 0;
+    uint32_t totalPolls = 0, totalEvents = 0;
+    for (;;) {
+        uint32_t irqLevel = rd32(s->tlmmIrq.va, 4u) & 1u;
+        if (irqLevel == 0u || prevCount > 0u) {
+            unsigned cnt = 0;
+            if (nvt_read_coords_nt36536(&s->chip, fingers, &cnt, raw) == 0) {
+                if (cnt > 0u || prevCount > 0u) {
+                    publishFingers(fingers, cnt, info.abs_x_max, info.abs_y_max);
+                    if (cnt != prevCount || (totalEvents < 8u && cnt > 0u)) {
+                        IOLog("iceland-touch: event #%u fingers=%u f0=(%u,%u)\n",
+                              ++totalEvents, cnt,
+                              cnt ? fingers[0].x : 0u, cnt ? fingers[0].y : 0u);
+                    }
+                    prevCount = cnt;
+                }
+            }
+        }
+        if (++totalPolls == 1u) {
+            IOLog("iceland-touch: READY scanning (irq_pin158=%u, PID=0x%04x, ver=0x%02x)\n",
+                  irqLevel, info.pid, info.fw_ver);
+        }
+        IOSleep(8);
+    }
+}
+}  // namespace
+
+extern "C" void iceland_touch_probe(void) {
+    unsigned stage = 0;
+    if (!PE_parse_boot_argn("touch", &stage, sizeof stage) || stage < 1u || stage > 4u) return;
+    thread_t thread = nullptr;
+    if (kernel_thread_start(touchWorker, reinterpret_cast<void *>(static_cast<uintptr_t>(stage)), &thread) == KERN_SUCCESS)
+        thread_deallocate(thread);
+}

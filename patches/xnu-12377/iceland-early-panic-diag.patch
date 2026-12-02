@@ -1,0 +1,100 @@
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+index 36e3594..ac22b7d 100644
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -2016,6 +2016,15 @@ proc_handle_critical_exit(proc_t p, int rv)
+ 		prefix_str = prefix_str_buf;
+ 	}
+ 
++	{
++		extern void opd2513_ufs_checkpoint(const char *tag);
++		printf("[opd2513] critical_exit pid=%d name=%s rv=0x%x sig=%d status=%d cs=0x%x ns=%u code=0x%llx desc=%s\n",
++		    proc_getpid(p), p->p_name, rv, WTERMSIG(rv), WEXITSTATUS(rv), proc_getcsflags(p),
++		    p->p_exit_reason ? p->p_exit_reason->osr_namespace : 0,
++		    p->p_exit_reason ? (unsigned long long)p->p_exit_reason->osr_code : 0ULL,
++		    exit_reason_desc ? exit_reason_desc : "none");
++		opd2513_ufs_checkpoint("xnu-critical-exit");
++	}
+ 	proc_crash_coredump(p);
+ 
+ 	sync(p, (void *)NULL, (int *)NULL);
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+index ad6937a..b4aea9b 100644
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -2092,6 +2092,20 @@ handle_user_abort(arm_saved_state_t *state, uint64_t esr, vm_offset_t fault_addr
+ 	}
+ #endif /* __has_feature(ptrauth_calls) */
+ 
++	{
++		printf("[opd2513] user_abort pc=0x%llx lr=0x%llx sp=0x%llx far=0x%llx esr=0x%llx fcode=0x%x ftype=0x%x kr=0x%llx exc=0x%x x0=0x%llx x1=0x%llx\n",
++		    (unsigned long long)get_saved_state_pc(state),
++		    (unsigned long long)get_saved_state_lr(state),
++		    (unsigned long long)get_saved_state_sp(state),
++		    (unsigned long long)fault_addr,
++		    (unsigned long long)esr,
++		    (unsigned)fault_code,
++		    (unsigned)fault_type,
++		    (unsigned long long)codes[0],
++		    (unsigned)exc,
++		    (unsigned long long)get_saved_state_reg(state, 0),
++		    (unsigned long long)get_saved_state_reg(state, 1));
++	}
+ 	boot_progress_user_abort(state, esr, fault_addr);
+ 	const self_restrict_mode_t self_restrict_mode = user_fault_in_self_restrict_mode(thread);
+ 	if ((self_restrict_mode != SELF_RESTRICT_NONE) &&
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+index a716bb3..718cee4 100644
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1281,6 +1281,20 @@ panic_trap_to_debugger(const char *panic_format_str, va_list *panic_args, unsign
+ 	/* Turn off I/O tracing once we've panicked */
+ 	iotrace_disable();
+ 
++	{
++		extern void opd2513_ufs_early_panic(const char *msg, unsigned long caller);
++		char ebuf[256];
++		if (panic_format_str && panic_args) {
++			va_list ap_copy;
++			va_copy(ap_copy, *panic_args);
++			vsnprintf(ebuf, sizeof(ebuf), panic_format_str, ap_copy);
++			va_end(ap_copy);
++		} else {
++			strlcpy(ebuf, panic_format_str ? panic_format_str : "(null)", sizeof(ebuf));
++		}
++		opd2513_ufs_early_panic(ebuf, panic_caller);
++	}
++
+ 	/* call machine-layer panic handler */
+ 	ml_panic_trap_to_debugger(panic_format_str, panic_args, reason, ctx, panic_options_mask, panic_caller, panic_initiator);
+ 
+diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
+index 22ea59c..1485880 100644
+--- a/pexpert/arm/pe_kprintf.c
++++ b/pexpert/arm/pe_kprintf.c
+@@ -1163,6 +1163,25 @@ opd2513_ufs_flush_panic(const char *panic_str, const char *panic_buf, size_t pan
+ 	(void)PE_parse_boot_argn("opd2513-panic-reboot", &panic_reboot, sizeof(panic_reboot));
+ 	if (panic_reboot != 0) {
+ 		opd_udelay(500000);
+ 		opd_psci_reset();
+ 	}
+ }
++
++static uint32_t opd_early_panic_cnt = 0;
++void
++opd2513_ufs_early_panic(const char *msg, unsigned long caller)
++{
++	uint32_t cnt = ++opd_early_panic_cnt;
++	char line[320];
++	snprintf(line, sizeof(line), "\n[opd2513] EARLY_PANIC caller=0x%lx: %s\n",
++	    caller, msg ? msg : "(null)");
++	opd_log_str(line);
++	opd_cp_append("stage=EARLY_PANIC\n");
++	if (opd_vm_ready) {
++		(void)opd_ufs_flush(4, 1U, "xnu-early-panic", NULL, 0, true);
++	}
++	if (cnt >= 2U) {
++		opd_udelay(200000);
++		opd_psci_reset();
++	}
++}
