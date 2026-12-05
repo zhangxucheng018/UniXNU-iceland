@@ -31,6 +31,8 @@ struct IcelandWindowSpec {
     uint64_t offset_bytes;
     uint64_t size_bytes;
     uint8_t  image_sha256[32];
+    uint32_t writable;
+    uint32_t block_size;
 };
 
 #ifdef __cplusplus

@@ -489,6 +489,33 @@ void syncPlayback(AudioCtx *a) {
     }
 }
 
+// 4th-order 150 Hz Butterworth high-pass speaker protection filter (ported from mzakamin-hub/UniXNU-iceland
+// hakios_iceland_adsp.c:10126-10156): protects the 6 micro-speakers from sub-150 Hz excursion distortion ("破音").
+static const int64_t kHpQ30[2][5] = {
+    { 1054503587LL, -2109007175LL, 1054503587LL, -2108803890LL, 1035468636LL },
+    { 1065634382LL, -2131268765LL, 1065634382LL, -2131063334LL, 1057732371LL },
+};
+static int64_t gHpState[2][2][4];
+
+static inline int16_t filterSpeakerSample(uint32_t ch, int16_t in) {
+    // Gentle -3 dB headroom (23170/32768) before 4th-order HPF to prevent peak overshoot clipping
+    int64_t x = ((int64_t)in * 23170LL) >> 3; // Q12
+    for (unsigned s = 0; s < 2u; ++s) {
+        int64_t *z = gHpState[ch][s];
+        const int64_t *k = kHpQ30[s];
+        int64_t y = (k[0] * x + k[1] * z[0] + k[2] * z[1] - k[3] * z[2] - k[4] * z[3] + (1LL << 29)) >> 30;
+        if (y > (1LL << 29)) y = (1LL << 29);
+        else if (y < -(1LL << 29)) y = -(1LL << 29);
+        z[1] = z[0]; z[0] = x;
+        z[3] = z[2]; z[2] = y;
+        x = y;
+    }
+    int32_t out = (int32_t)((x + 2048LL) >> 12);
+    if (out > 32767) out = 32767;
+    else if (out < -32768) out = -32768;
+    return (int16_t)out;
+}
+
 bool submitPeriod(AudioCtx *a, uint64_t n) {
     if (!a->dmaVa || !a->memHandle) return false;
     uint8_t b[GPR_MAX_PACKET];
@@ -520,6 +547,10 @@ bool submitPeriod(AudioCtx *a, uint64_t n) {
             if (longest >= 64u && loud) a->ctl->out_holes = a->ctl->out_holes + 1;
         }
         notePeak(dst, kPeriodFrames * kChannels);
+        for (uint32_t i = 0; i < kPeriodFrames; ++i) {
+            dst[2u * i + 0u] = filterSpeakerSample(0u, dst[2u * i + 0u]);
+            dst[2u * i + 1u] = filterSpeakerSample(1u, dst[2u * i + 1u]);
+        }
     }
     cacheClean(dst, kPeriodBytes);
     if (!gprSend(a, b, ar_write(b, sizeof b, kPort, (uint32_t)n, a->dspAddr + slot * kPeriodBytes, a->memHandle, kPeriodBytes))) {
@@ -544,6 +575,7 @@ void startOutput(AudioCtx *a) {
         return;
     }
     if (!a->tone && a->outSamples) memset(a->outSamples, 0, kRingFrames * kChannels * sizeof(int16_t));
+    memset(gHpState, 0, sizeof(gHpState));
     a->nextPeriod = a->donePeriod = a->firstPeriod = (framesNow(a) + kPeriodFrames - 1u) / kPeriodFrames;
     a->baseLead = 0;
     a->ctl->out_frames = 0;

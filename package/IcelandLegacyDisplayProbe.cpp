@@ -629,7 +629,7 @@ void fbStatsReport(void *, wait_result_t) {
     uint64_t prevGpresDone = 0;
     uint64_t prevDirectFlips = 0;
     uint64_t prevVsyncSent = 0;
-    extern volatile uint64_t native_legacy_direct[9] __attribute__((weak_import));
+    extern volatile uint32_t native_legacy_direct[9] __attribute__((weak_import));
     uint64_t freq = 19200000ULL;
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(freq));
     if (!freq) freq = 19200000ULL;

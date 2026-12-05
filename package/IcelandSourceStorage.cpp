@@ -588,6 +588,23 @@ bool NativeUfs::start(IOService *provider)
     IOService *ram = iceland_create_ram_block(this);
     IOLog("IcelandUfs: published NativeRamBlock -> %p\n", ram);
 
+    /* Plan A: Expose remaining unused unixnu tail (> 128 GiB PersistOverlay + 64 MiB guard) as a
+     * native 4K read-write persistent UFS disk ("Extra", ~155.6 GiB) without touching existing Data. */
+    constexpr uint64_t kDataOverlayReserve = 33555457ULL + 16384ULL; // 128 GiB PersistOverlay + 64 MiB guard
+    const uint64_t extra_rel_lba = (g_data_store_rel_lba + kDataOverlayReserve + 255ULL) & ~255ULL;
+    if (g_unixnu_total_sectors > extra_rel_lba + 262144ULL) {
+        const uint64_t extra_sectors = (g_unixnu_total_sectors - extra_rel_lba) & ~255ULL;
+        IcelandWindowSpec extra = {};
+        strlcpy(extra.name, "Extra", sizeof(extra.name));
+        extra.offset_bytes = extra_rel_lba * 4096ULL;
+        extra.size_bytes = extra_sectors * 4096ULL;
+        extra.writable = 1u;
+        extra.block_size = 4096u;
+        IOService *extraWin = iceland_create_ufs_window(&extra, this);
+        IOLog("IcelandUfs: published persistent RW Extra disk rel_lba=%llu (%llu MiB) -> %p\n",
+              extra_rel_lba, extra.size_bytes >> 20, extraWin);
+    }
+
     iceland_ufs_io_lock();
     opd2513_ufs_heartbeat_flush("xnu-storage-ready");
     iceland_ufs_io_unlock();

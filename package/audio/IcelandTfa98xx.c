@@ -163,14 +163,9 @@ static int tfaInitOne(const IcelandTfaIo *io, unsigned idx) {
     (void)io->reg_write16(io->ctx, d->bus, d->addr, TFA_REG_TDM_CONFIG1, kAmpCfg[idx].r21);
     (void)io->reg_write16(io->ctx, d->bus, d->addr, TFA_REG_TDM_CONFIG2, kAmpCfg[idx].r22);
 
-    /* Never louder than stock: attenuation >= 5, boost ceiling <= 0xf0 */
-    uint16_t g = 0, bv = 0;
-    if (io->reg_read16(io->ctx, d->bus, d->addr, 0x5fu, &g) == 0 && ((g >> 5) & 0x1fu) < 5u) {
-        (void)tfaUpdate(io, d, 0x5fu, 0x03e0u, 5u << 5);
-    }
-    if (io->reg_read16(io->ctx, d->bus, d->addr, 0x76u, &bv) == 0 && ((bv >> 8) & 0xffu) > 0xf0u) {
-        (void)tfaUpdate(io, d, 0x76u, 0xff00u, 0xf000u);
-    }
+    /* Stock OxygenOS levels on all 6 amps (including 4 woofers 0x34/0x36): atten=5, DCVOS boost=0xf0 */
+    (void)tfaUpdate(io, d, 0x5fu, 0x03e0u, 5u << 5);
+    (void)tfaUpdate(io, d, 0x76u, 0xff00u, 0xf000u);
     (void)tfaUpdate(io, d, 0x58u, 0x0002u, 0x0002u); /* H_MUTE=1 while off */
     tfa_inited[idx] = 1u;
     return 0;

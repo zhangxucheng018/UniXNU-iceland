@@ -20,7 +20,8 @@ class IcelandUfsWindow : public IOBlockStorageDevice {
     OSDeclareDefaultStructors(IcelandUfsWindow)
 
     IcelandWindowSpec spec_ = {};
-    uint64_t capacity512_ = 0;
+    uint32_t blockBytes_ = 512;
+    uint64_t capacityBlks_ = 0;
     uint8_t *bounce_ = nullptr;
     bool online_ = false;
     char product_[64] = {};
@@ -39,18 +40,29 @@ public:
     char *getVendorString() override { return const_cast<char *>("UniXNU-Iceland"); }
     char *getProductString() override { return product_[0] ? product_ : const_cast<char *>("UFS Root Window"); }
     char *getRevisionString() override { return const_cast<char *>("1.0"); }
-    char *getAdditionalDeviceInfoString() override { return const_cast<char *>("SM8850P UFS 4.1 read-only SHNGROOT window"); }
-    IOReturn reportBlockSize(UInt64 *value) override { *value = 512; return kIOReturnSuccess; }
+    char *getAdditionalDeviceInfoString() override {
+        return const_cast<char *>(spec_.writable ? "SM8850P UFS 4.1 persistent Extra volume" : "SM8850P UFS 4.1 read-only SHNGROOT window");
+    }
+    IOReturn reportBlockSize(UInt64 *value) override { *value = blockBytes_; return kIOReturnSuccess; }
     IOReturn reportEjectability(bool *value) override { *value = false; return kIOReturnSuccess; }
-    IOReturn reportMaxValidBlock(UInt64 *value) override { *value = capacity512_ ? capacity512_ - 1 : 0; return kIOReturnSuccess; }
+    IOReturn reportMaxValidBlock(UInt64 *value) override { *value = capacityBlks_ ? capacityBlks_ - 1 : 0; return kIOReturnSuccess; }
     IOReturn reportMediaState(bool *present, bool *changed) override {
         *present = online_;
         if (changed) *changed = false;
         return kIOReturnSuccess;
     }
     IOReturn reportRemovability(bool *value) override { *value = false; return kIOReturnSuccess; }
-    IOReturn reportWriteProtection(bool *value) override { *value = true; return kIOReturnSuccess; }
-    IOReturn doSynchronizeCache() override { return online_ ? kIOReturnSuccess : kIOReturnNotReady; }
+    IOReturn reportWriteProtection(bool *value) override { *value = !spec_.writable; return kIOReturnSuccess; }
+    IOReturn doSynchronizeCache() override {
+        if (!online_) return kIOReturnNotReady;
+        if (spec_.writable) {
+            iceland_ufs_io_lock();
+            int r = opd_ufs_unixnu_sync();
+            iceland_ufs_io_unlock();
+            return r == 0 ? kIOReturnSuccess : kIOReturnIOError;
+        }
+        return kIOReturnSuccess;
+    }
     IOReturn doSynchronize(UInt64, UInt64, IOOptionBits) override { return doSynchronizeCache(); }
     IOReturn getWriteCacheState(bool *value) override { *value = false; return kIOReturnSuccess; }
     IOReturn setWriteCacheState(bool) override { return kIOReturnUnsupported; }
@@ -62,11 +74,14 @@ OSDefineMetaClassAndStructors(IcelandUfsWindow, IOBlockStorageDevice)
 
 bool IcelandUfsWindow::configure(const IcelandWindowSpec *spec)
 {
-    if (!spec || !spec->size_bytes || (spec->offset_bytes & (kUfsSectorBytes - 1)) || (spec->size_bytes & 511)) {
+    uint32_t bs = (spec && spec->block_size) ? spec->block_size : 512u;
+    if (!spec || !spec->size_bytes || (bs != 512u && bs != 4096u) ||
+        (spec->offset_bytes & (kUfsSectorBytes - 1)) || (spec->size_bytes & (bs - 1))) {
         return false;
     }
     spec_ = *spec;
-    capacity512_ = spec->size_bytes / 512;
+    blockBytes_ = bs;
+    capacityBlks_ = spec->size_bytes / bs;
     snprintf(product_, sizeof(product_), "Iceland UFS %s", spec_.name);
     return true;
 }
@@ -99,7 +114,7 @@ bool IcelandUfsWindow::start(IOService *provider)
     if (!IOBlockStorageDevice::start(provider)) {
         return false;
     }
-    if (!capacity512_) {
+    if (!capacityBlks_) {
         return false;
     }
     bounce_ = static_cast<uint8_t *>(IOMalloc(kMaxChunkBytes));
@@ -143,19 +158,21 @@ void IcelandUfsWindow::free()
 IOReturn IcelandUfsWindow::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block, UInt64 nblks,
                                             IOStorageAttributes *, IOStorageCompletion *completion)
 {
-    if (!buffer || !completion || !completion->action || !nblks || block >= capacity512_ ||
-        nblks > capacity512_ - block || nblks > UINT64_MAX / 512 || buffer->getLength() < nblks * 512) {
+    if (!buffer || !completion || !completion->action || !nblks || block >= capacityBlks_ ||
+        nblks > capacityBlks_ - block || nblks > UINT64_MAX / blockBytes_ || buffer->getLength() < nblks * blockBytes_) {
         return kIOReturnBadArgument;
     }
-    if (buffer->getDirection() != kIODirectionIn) {
+    const IODirection dir = buffer->getDirection();
+    const bool isWrite = (dir == kIODirectionOut);
+    if (dir != kIODirectionIn && !(isWrite && spec_.writable)) {
         return kIOReturnNotWritable;
     }
     if (!online_ || !bounce_) {
         return kIOReturnNotReady;
     }
 
-    const uint64_t totalBytes = nblks * 512;
-    const uint64_t baseByte = spec_.offset_bytes + block * 512;
+    const uint64_t totalBytes = nblks * blockBytes_;
+    const uint64_t baseByte = spec_.offset_bytes + block * blockBytes_;
     uint64_t done = 0;
     IOReturn status = kIOReturnSuccess;
 
@@ -173,13 +190,30 @@ IOReturn IcelandUfsWindow::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 b
         uint64_t avail = static_cast<uint64_t>(secs) * kUfsSectorBytes - skip;
         uint32_t take = static_cast<uint32_t>(remain < avail ? remain : avail);
 
-        if (opd_ufs_unixnu_read(startLba, secs, bounce_) != 0) {
-            status = kIOReturnIOError;
-            break;
-        }
-        if (buffer->writeBytes(done, bounce_ + skip, take) != take) {
-            status = kIOReturnIOError;
-            break;
+        if (isWrite) {
+            if (skip != 0 || take != secs * kUfsSectorBytes) {
+                if (opd_ufs_unixnu_read(startLba, secs, bounce_) != 0) {
+                    status = kIOReturnIOError;
+                    break;
+                }
+            }
+            if (buffer->readBytes(done, bounce_ + skip, take) != take) {
+                status = kIOReturnIOError;
+                break;
+            }
+            if (opd_ufs_unixnu_write(startLba, secs, bounce_, 0) != 0) {
+                status = kIOReturnIOError;
+                break;
+            }
+        } else {
+            if (opd_ufs_unixnu_read(startLba, secs, bounce_) != 0) {
+                status = kIOReturnIOError;
+                break;
+            }
+            if (buffer->writeBytes(done, bounce_ + skip, take) != take) {
+                status = kIOReturnIOError;
+                break;
+            }
         }
         done += take;
     }
