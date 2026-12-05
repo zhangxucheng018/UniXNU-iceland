@@ -27,16 +27,21 @@ typedef struct {
 
 extern const IcelandTfaDesc iceland_tfa_amps[ICELAND_TFA_AMPS];
 
-/* Standard TFA98xx 16-bit big-endian registers */
-#define TFA_REG_STATUS      0x00u
+/* TFA9866 (TFA2 / Gen3-v6) 16-bit big-endian registers (verified from oplus_audio_tfa98xx.ko + tfa98xx.cnt) */
+#define TFA_REG_SYS_CTRL    0x00u
+#define TFA_REG_SYS_CTRL1   0x01u
+#define TFA_REG_AUDIO_CTR   0x02u
 #define TFA_REG_REV         0x03u
-#define TFA_REG_I2SREG      0x04u
-#define TFA_REG_AUDIO_CTR   0x06u
-#define TFA_REG_SYS_CTRL    0x09u
-#define TFA_REG_TDM_CONFIG0 0x10u
-#define TFA_REG_TDM_CONFIG1 0x11u
+#define TFA_REG_CLK_CTRL    0x04u
+#define TFA_REG_KEY1        0x0fu
+#define TFA_REG_STATUS      0x10u
+#define TFA_REG_STATUS1     0x11u
+#define TFA_REG_MANSTATE    0x12u
+#define TFA_REG_TDM_CONFIG0 0x20u
+#define TFA_REG_TDM_CONFIG1 0x21u
+#define TFA_REG_TDM_CONFIG2 0x22u
 
-/* SYS_CTRL (0x09) bits */
+/* SYS_CTRL (0x00) bits on TFA9866 (TFA2) */
 #define TFA_SYS_PWDN        (1u << 0)
 #define TFA_SYS_I2CR        (1u << 1)
 #define TFA_SYS_CFE         (1u << 2)
@@ -53,6 +58,7 @@ typedef struct {
     uint8_t  powered;
 } IcelandTfaState;
 
+extern volatile uint16_t iceland_tfa_tdm0_cfg;
 int iceland_tfa_probe_all(const IcelandTfaIo *io, IcelandTfaState out[ICELAND_TFA_AMPS], uint32_t *present_mask);
 int iceland_tfa_power(const IcelandTfaIo *io, IcelandTfaState states[ICELAND_TFA_AMPS], int enable);
 
