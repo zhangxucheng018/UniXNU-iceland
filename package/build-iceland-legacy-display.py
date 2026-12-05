@@ -427,9 +427,11 @@ public:
     compile_cpp(gop_dir / 'NativeGOPPresenter.cpp', gop_obj, ('-I', str(gop_dir)))
     make_late(objcopy, gop_obj, gop_late, 'NativeGOPPresenter.cpp')
 
-    # 4. Compile IcelandLegacyDisplayProbe.cpp & LegacyDisplaySupport27.cpp
+    # 4. Compile IcelandLegacyDisplayProbe.cpp, IcelandDpuDirect.cpp & LegacyDisplaySupport27.cpp
     probe_src = pkg / 'IcelandLegacyDisplayProbe.cpp'
     compile_cpp(probe_src, out / 'IcelandLegacyDisplayProbe.o')
+    dpu_src = pkg / 'IcelandDpuDirect.cpp'
+    compile_cpp(dpu_src, out / 'IcelandDpuDirect.o')
 
     support_src = out / 'LegacyDisplaySupport27.cpp'
     support_src.write_text('''// SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -643,14 +645,14 @@ extern "C" volatile uint32_t native_ufs_dpu_state = 0;
     sys.path.insert(0, str(pkg / 'audio'))
     from build_audio import build_audio_objects
     audio_objs = build_audio_objects(
-        pkg=pkg, out=out, objcopy=objcopy,
-        compile_c=compile_c, compile_cpp=compile_cpp, make_late=make_late, require=require,
+        tree=tree, pkg=pkg, out=out, objcopy=objcopy,
+        compile_c=compile_c, compile_cpp=compile_cpp, make_late=make_late, require=require, run=run,
     )
 
     # 6f. OPD2513 SM8850P Wi-Fi (PCIe0 + Peach WCN786x 17cb:110e)
     sys.path.insert(0, str(pkg / 'wifi'))
     from build_wifi import build_wifi_objects
-    wifi_objs = build_wifi_objects(pkg=pkg, out=out, compile_cpp=compile_cpp)
+    wifi_objs = build_wifi_objects(pkg=pkg, out=out, compile_c=compile_c, compile_cpp=compile_cpp)
 
     # 6g. OPD2513 SM8850P Bluetooth (QUP3 SE5 HS-UART + QcaBluetooth /dev/cu.BLTH)
     sys.path.insert(0, str(pkg / 'bluetooth'))
@@ -659,12 +661,20 @@ extern "C" volatile uint32_t native_ufs_dpu_state = 0;
         tree=tree, pkg=pkg, out=out, compile_cpp=compile_cpp, require=require, run=run,
     )
 
+    # 6h. OPD2513 SM8850P Power Subsystem (PSCI + SCMI CpuFreq + SOCCP Battery + SPMI Buttons)
+    sys.path.insert(0, str(pkg / 'power'))
+    from build_power import build_power_objects
+    power_objs = build_power_objects(
+        pkg=pkg, out=out, objcopy=objcopy,
+        compile_c=compile_c, compile_cpp=compile_cpp, make_late=make_late, require=require,
+    )
+
     # 7. Archive into libNativeLegacyDisplay.late.a + emit build-report.json
     archive = out / 'libNativeLegacyDisplay.late.a'
     archive.unlink(missing_ok=True)
     archive_objs = [
         disp_late, out / 'original-bindings.o', out / 'original-addresses.o',
-        out / 'IcelandLegacyDisplayProbe.o', out / 'LegacyDisplaySupport27.o', gop_late,
+        out / 'IcelandLegacyDisplayProbe.o', out / 'IcelandDpuDirect.o', out / 'LegacyDisplaySupport27.o', gop_late,
         out / 'KeyStoreProbe.o', aks_late,
         aes_late, out / 'aes-bindings.o', out / 'aes-addresses.o', out / 'SoftwareAesProbe.o',
         eth_late, eth_out / 'eth-bindings.o', eth_out / 'eth-addresses.o',
@@ -674,6 +684,7 @@ extern "C" volatile uint32_t native_ufs_dpu_state = 0;
         *audio_objs,
         *wifi_objs,
         *bt_objs,
+        *power_objs,
     ]
     run(['xcrun', 'ar', 'rcs', str(archive), *map(str, archive_objs)])
 

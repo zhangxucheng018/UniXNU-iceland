@@ -17,6 +17,7 @@
 #include <machine/machine_routines.h>
 
 extern "C" kmod_info_t g_kernel_kmod_info;
+extern "C" void iceland_power_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern "C" void native_legacy_display_static_init(void) __asm__("__GLOBAL__sub_I_NativeLegacyDisplay.cpp");
 extern "C" IOService *native_legacy_display_allocate(void);
 extern "C" void native_gop_presenter_static_init(void) __asm__("__GLOBAL__sub_I_NativeGOPPresenter.cpp");
@@ -314,12 +315,22 @@ void native_legacy_swap_validation_observed(bool accepted, unsigned reason, cons
         native_legacy_swap_rejected_count = native_legacy_swap_rejected_count + 1;
         recordRejectedSwap(reason, request, surface);
         if (native_legacy_swap_rejected_count <= 8) {
-            printf("iceland-fb: swap REJECTED reason=%u class=%s size=%ux%u surf=%llu x %llu fmt=0x%x pl=%llu stride=%llu alloc=%llu len=%llu\n",
-                   reason, native_legacy_rej_class, native_legacy_rej_size[0], native_legacy_rej_size[1],
-                   (unsigned long long)native_legacy_rej_surface[0], (unsigned long long)native_legacy_rej_surface[1],
-                   (unsigned)native_legacy_rej_surface[2], (unsigned long long)native_legacy_rej_surface[3],
-                   (unsigned long long)native_legacy_rej_surface[4], (unsigned long long)native_legacy_rej_surface[5],
-                   (unsigned long long)native_legacy_rej_surface[6]);
+            char rline[384];
+            snprintf(rline, sizeof rline,
+                     "iceland-fb: swap REJECTED #%u reason=%u class=%s size=%ux%u st=(%x,%x,%x) opt=(%x,%x,%x) s=(%llx,%llx,%llx,%llx) r0=(%u,%u,%u,%u) r1=(%u,%u,%u,%u) surf=%llux%llu fmt=0x%x pl=%llu stride=%llu alloc=%llu len=%llu\n",
+                     (unsigned)native_legacy_swap_rejected_count, reason, native_legacy_rej_class,
+                     native_legacy_rej_size[0], native_legacy_rej_size[1],
+                     native_legacy_rej_state[0], native_legacy_rej_state[1], native_legacy_rej_state[2],
+                     native_legacy_rej_options[0], native_legacy_rej_options[1], native_legacy_rej_options[2],
+                     (unsigned long long)native_legacy_rej_surfaces[0], (unsigned long long)native_legacy_rej_surfaces[1],
+                     (unsigned long long)native_legacy_rej_surfaces[2], (unsigned long long)native_legacy_rej_surfaces[3],
+                     native_legacy_rej_rects[0][0], native_legacy_rej_rects[0][1], native_legacy_rej_rects[0][2], native_legacy_rej_rects[0][3],
+                     native_legacy_rej_rects[1][0], native_legacy_rej_rects[1][1], native_legacy_rej_rects[1][2], native_legacy_rej_rects[1][3],
+                     (unsigned long long)native_legacy_rej_surface[0], (unsigned long long)native_legacy_rej_surface[1],
+                     (unsigned)native_legacy_rej_surface[2], (unsigned long long)native_legacy_rej_surface[3],
+                     (unsigned long long)native_legacy_rej_surface[4], (unsigned long long)native_legacy_rej_surface[5],
+                     (unsigned long long)native_legacy_rej_surface[6]);
+            iceland_power_log("%s", rline);
         }
     }
     native_legacy_swap_validation_calls = native_legacy_swap_validation_calls + 1;
@@ -542,6 +553,7 @@ extern void iceland_usb_probe(void);
 extern void iceland_audio_probe(void);
 extern void iceland_wifi_probe(void);
 extern void iceland_bluetooth_probe(void);
+extern void iceland_power_probe(void);
 
 extern volatile uint32_t native_legacy_swapstat[16];
 extern volatile uint32_t native_legacy_formats[10];
@@ -549,7 +561,11 @@ extern volatile uint64_t native_legacy_c2_stats[8];
 
 namespace {
 extern "C" void opd2513_log_putc(char c);
+extern "C" volatile uint32_t armcpu_smp_running __attribute__((weak_import));
+extern "C" volatile uint32_t armcpu_core_timer[8] __attribute__((weak_import));
+extern "C" volatile uint32_t armcpu_core_sgi[8] __attribute__((weak_import));
 extern "C" void iceland_adreno840_irq_diag(uint32_t out[6]);
+extern "C" volatile uint64_t native_gop_gpu_offers, native_gop_gpu_completions, native_gop_gpu_failures;
 
 static void fb_opd_puts(const char *s) {
     while (*s) opd2513_log_putc(*s++);
@@ -608,53 +624,96 @@ void fbStatsReport(void *, wait_result_t) {
     (void)PE_parse_boot_argn("fb-snap", &wantSnap, sizeof wantSnap);
     bool dumpedFirst = false;
     bool dumpedLate = false;
-    for (unsigned round = 1; round <= 30; ++round) {
-        IOSleep(10000);
-        if (round < 4 && !native_legacy_swap_validation_calls && !native_legacy_transfer_calls) continue;
-        uint32_t nonzero = 0, sample0 = 0, sampleMid = 0;
+    uint64_t prevCopyN = 0;
+    uint64_t prevCopySum = 0;
+    uint64_t prevGpresDone = 0;
+    uint64_t prevDirectFlips = 0;
+    uint64_t prevVsyncSent = 0;
+    extern volatile uint64_t native_legacy_direct[9] __attribute__((weak_import));
+    uint64_t freq = 19200000ULL;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(freq));
+    if (!freq) freq = 19200000ULL;
+    for (unsigned round = 1; round <= 40; ++round) {
+        IOSleep(5000);
+        if (round < 7 && !native_legacy_swap_validation_calls && !native_legacy_transfer_calls) continue;
+        uint32_t nonzero = 0, sampleMid = 0;
         if (native_legacy_gop_virtual && native_legacy_gop_bytes >= 3392ULL * 2400 * 4) {
             const volatile uint32_t *fb = reinterpret_cast<const volatile uint32_t *>((uintptr_t)native_legacy_gop_virtual);
-            sample0 = fb[0];
             sampleMid = fb[1200ULL * 3392 + 1696];
             for (unsigned y = 100; y < 2300; y += 200) {
                 for (unsigned x = 100; x < 3300; x += 200) {
                     if ((fb[(uint64_t)y * 3392 + x] & 0x00ffffffu) != 0) nonzero++;
                 }
             }
-            if (wantSnap != 0 && !dumpedFirst && round >= 6 && native_legacy_transfer_calls > 0 && nonzero > 0) {
+            if (wantSnap != 0 && !dumpedFirst && round >= 12 && native_legacy_transfer_calls > 0 && nonzero > 0) {
                 dumpedFirst = true;
                 fb_dump_snap_b64(fb);
-            } else if (wantSnap != 0 && !dumpedLate && round >= 10) {
+            } else if (wantSnap != 0 && !dumpedLate && round >= 20) {
                 dumpedLate = true;
                 fb_dump_snap_b64(fb);
             }
         }
         uint32_t girq[6] = {};
         iceland_adreno840_irq_diag(girq);
-        uint8_t hwStart = 0;
-        uint32_t sysPwr = 0, apiPwr = 0, hwPwr = 0;
-        if (activeLegacyDisplay) {
-            const unsigned char *b = reinterpret_cast<const unsigned char *>(activeLegacyDisplay);
-            memcpy(&hwStart, b + 140, 1);
-            memcpy(&sysPwr, b + 8652, 4);
-            memcpy(&apiPwr, b + 8656, 4);
-            memcpy(&hwPwr, b + 8660, 4);
-        }
-        char line[384];
+        const uint64_t copyN = native_legacy_copy_n;
+        const uint64_t copySum = native_legacy_copy_sum;
+        const uint64_t dCopy = copyN - prevCopyN;
+        const uint64_t dSum = copySum - prevCopySum;
+        prevCopyN = copyN;
+        prevCopySum = copySum;
+        const uint64_t lastUs = native_legacy_copy_last * 1000000ULL / freq;
+        const uint64_t avgUs = dCopy ? (dSum * 1000000ULL / (freq * dCopy)) : 0ULL;
+        const uint64_t maxUs = native_legacy_copy_max * 1000000ULL / freq;
+        const uint64_t vSent = vsyncEvents[1];
+        const uint64_t dVsync = vSent - prevVsyncSent;
+        prevVsyncSent = vSent;
+        const uint64_t gpDone = native_gop_gpu_completions;
+        const uint64_t dGp = gpDone - prevGpresDone;
+        prevGpresDone = gpDone;
+        const uint64_t dirFlips = (&native_legacy_direct) ? native_legacy_direct[0] : 0ULL;
+        const uint64_t dDir = dirFlips - prevDirectFlips;
+        prevDirectFlips = dirFlips;
+        const uint64_t dirFail = (&native_legacy_direct) ? native_legacy_direct[2] : 0ULL;
+        (void)lastUs; (void)avgUs; (void)maxUs;
+        char line[512];
         snprintf(line, sizeof line,
-                 "[fb] t=%us val=%u(acc=%u rej=%u R=%u) xfer=%u(st=0x%x) copy=%llu ret=%u px=(nz=%u p0=0x%x mid=0x%x) girq=(n=%u seen=0x%x fat=0x%x cp=0x%x prot=0x%x m=0x%x)\n",
-                 round * 10,
+                 "[fb] t=%us val=%u(acc=%u rej=%u) xfer=%u(st=0x%x) dir=(%llu +%llu/5s fail=%llu) copy=%llu(+%llu/5s) gpres=(off=%llu done=%llu +%llu/5s fail=%llu fb=%u) vsync=(hz=%u +%llu/5s drop=%llu) px=(nz=%u mid=0x%x) girq=(n=%u fat=0x%x)\n",
+                 round * 5,
                  (unsigned)native_legacy_swap_validation_calls,
                  (unsigned)native_legacy_swap_accepted_count,
                  (unsigned)native_legacy_swap_rejected_count,
-                 (unsigned)native_legacy_swap_validation_reason,
                  (unsigned)native_legacy_transfer_calls,
                  (unsigned)native_legacy_transfer_status,
-                 (unsigned long long)native_legacy_copy_n,
-                 (unsigned)native_legacy_retired_frames,
-                 nonzero, sample0, sampleMid,
-                 girq[0], girq[1], girq[2], girq[3], girq[4], girq[5]);
+                 (unsigned long long)dirFlips,
+                 (unsigned long long)dDir,
+                 (unsigned long long)dirFail,
+                 (unsigned long long)copyN,
+                 (unsigned long long)dCopy,
+                 (unsigned long long)native_gop_gpu_offers,
+                 (unsigned long long)gpDone,
+                 (unsigned long long)dGp,
+                 (unsigned long long)native_gop_gpu_failures,
+                 (unsigned)native_legacy_gpu_fallbacks,
+                 (unsigned)vsyncHz,
+                 (unsigned long long)dVsync,
+                 (unsigned long long)vsyncEvents[3],
+                 nonzero, sampleMid,
+                 girq[0], girq[2]);
         fb_opd_puts(line);
+        if ((round == 7 || round == 12) && &armcpu_smp_running && &armcpu_core_timer && &armcpu_core_sgi) {
+            snprintf(line, sizeof line,
+                     "[smp] t=%us run=%u tmr=[%u,%u,%u,%u,%u,%u,%u,%u] ipi=[%u,%u,%u,%u,%u,%u,%u,%u]\n",
+                     round * 5, (unsigned)armcpu_smp_running,
+                     (unsigned)armcpu_core_timer[0], (unsigned)armcpu_core_timer[1],
+                     (unsigned)armcpu_core_timer[2], (unsigned)armcpu_core_timer[3],
+                     (unsigned)armcpu_core_timer[4], (unsigned)armcpu_core_timer[5],
+                     (unsigned)armcpu_core_timer[6], (unsigned)armcpu_core_timer[7],
+                     (unsigned)armcpu_core_sgi[0], (unsigned)armcpu_core_sgi[1],
+                     (unsigned)armcpu_core_sgi[2], (unsigned)armcpu_core_sgi[3],
+                     (unsigned)armcpu_core_sgi[4], (unsigned)armcpu_core_sgi[5],
+                     (unsigned)armcpu_core_sgi[6], (unsigned)armcpu_core_sgi[7]);
+            fb_opd_puts(line);
+        }
     }
     thread_terminate(current_thread());
 }
@@ -731,6 +790,8 @@ void native_legacy_display_late_probe(void) {
     // 9. Native SM8850P PCIe0 Peach/WCN786x Wi-Fi & Bluetooth (wifi=<1..5>, bluetooth=<1..2>).
     iceland_wifi_probe();
     iceland_bluetooth_probe();
+    // 10. Native SM8850P Power Subsystem (PSCI PE_halt_restart, SCMI cpufreq, SOCCP IOPMPowerSource battery, SPMI buttons).
+    iceland_power_probe();
 
     IOService *display = pendingLegacyDisplay;
     if (!display) { native_legacy_display_checkpoint(); return; }
