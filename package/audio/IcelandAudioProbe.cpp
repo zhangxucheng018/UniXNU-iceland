@@ -489,17 +489,18 @@ void syncPlayback(AudioCtx *a) {
     }
 }
 
-// 4th-order 150 Hz Butterworth high-pass speaker protection filter (ported from mzakamin-hub/UniXNU-iceland
-// hakios_iceland_adsp.c:10126-10156): protects the 6 micro-speakers from sub-150 Hz excursion distortion ("破音").
+// 2-stage speaker protection + bass warmth EQ (48 kHz, Q30):
+//   Stage 1: 95 Hz 2nd-order Butterworth HPF (-14.6 dB @ 40 Hz, prevents micro-speaker excursion buzz)
+//   Stage 2: 150 Hz +5 dB peaking bass boost (Q=0.85, +3.6..+4.4 dB @ 130-180 Hz, 0 dB @ 1-4 kHz)
 static const int64_t kHpQ30[2][5] = {
-    { 1054503587LL, -2109007175LL, 1054503587LL, -2108803890LL, 1035468636LL },
-    { 1065634382LL, -2131268765LL, 1065634382LL, -2131063334LL, 1057732371LL },
+    { 1064341580LL, -2128683160LL, 1064341580LL, -2128600863LL, 1055023634LL },
+    { 1080917179LL, -2128634235LL, 1048127450LL, -2128634235LL, 1055302804LL },
 };
 static int64_t gHpState[2][2][4];
 
 static inline int16_t filterSpeakerSample(uint32_t ch, int16_t in) {
-    // Gentle -3 dB headroom (23170/32768) before 4th-order HPF to prevent peak overshoot clipping
-    int64_t x = ((int64_t)in * 23170LL) >> 3; // Q12
+    // -5 dB headroom (18427/32768) so +4.4 dB bass boost never clips at 0 dBFS
+    int64_t x = ((int64_t)in * 18427LL) >> 3; // Q12
     for (unsigned s = 0; s < 2u; ++s) {
         int64_t *z = gHpState[ch][s];
         const int64_t *k = kHpQ30[s];
