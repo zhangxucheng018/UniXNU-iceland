@@ -1,0 +1,81 @@
+From: OPD2513 Iceland Port <iceland@unixnu>
+Subject: [PATCH] libclosure: authenticate Apple arm64e signed block descriptors and isa
+
+Upstream LLVM-24 does not implement Apple Clang's ptrauth_signed_block_descriptors
+(0xC0BB) or block isa PAC (0x6AE1), whereas Apple's prebuilt macOS 27.3 arm64e kexts
+(e.g. IOHIDFamily IOHIDActionQueue -> OSAction::SetAbortedHandler) sign stack block
+descriptors and isa pointers with ptrauth_key_asda. Detect signed pointers safely via
+ptrauth_strip (no FPAC trap on unsigned pointers), authenticate with 0xC0BB, and
+re-sign descriptor (0xC0BB) and heap isa (0x6AE1) when copying Apple-signed blocks.
+
+---
+diff --git a/libkern/libclosure/runtime.cpp b/libkern/libclosure/runtime.cpp
+index 9fe6e7e..2890666 100644
+--- a/libkern/libclosure/runtime.cpp
++++ b/libkern/libclosure/runtime.cpp
+@@ -315,6 +315,19 @@ _Block_copy(const void *arg)
+ 		result->descriptor =
+ 		    ptrauth_auth_and_resign(aBlock->descriptor, ptrauth_key_asda, oldDesc,
+ 		    ptrauth_key_asda, newDesc);
++#else
++		const bool signedBlock =
++		    ((void *)aBlock->descriptor != ptrauth_strip((void *)aBlock->descriptor, ptrauth_key_asda)) ||
++		    (aBlock->isa != ptrauth_strip(aBlock->isa, ptrauth_key_asda));
++		if (signedBlock) {
++			uintptr_t oldDesc = ptrauth_blend_discriminator(
++			    &aBlock->descriptor, _Block_descriptor_ptrauth_discriminator);
++			uintptr_t newDesc = ptrauth_blend_discriminator(
++			    &result->descriptor, _Block_descriptor_ptrauth_discriminator);
++			result->descriptor = (struct Block_descriptor_1 *)
++			    ptrauth_auth_and_resign((void *)aBlock->descriptor, ptrauth_key_asda, oldDesc,
++			    ptrauth_key_asda, newDesc);
++		}
+ #endif
+ #endif
+ 
+@@ -323,7 +336,18 @@ _Block_copy(const void *arg)
+ 		result->flags |= BLOCK_NEEDS_FREE | 2; // logical refcount 1
+ 		_Block_call_copy_helper(result, aBlock);
+ 		// Set isa last so memory analysis tools see a fully-initialized object.
++#if __has_feature(ptrauth_calls) && !__has_feature(ptrauth_signed_block_descriptors)
++		if (signedBlock) {
++			uintptr_t newIsa = ptrauth_blend_discriminator(
++			    &result->isa, _Block_isa_ptrauth_discriminator);
++			result->isa = ptrauth_sign_unauthenticated(
++			    (void *)_NSConcreteMallocBlock, ptrauth_key_asda, newIsa);
++		} else {
++			result->isa = _NSConcreteMallocBlock;
++		}
++#else
+ 		result->isa = _NSConcreteMallocBlock;
++#endif
+ 		return result;
+ 	}
+ }
+diff --git a/libkern/libkern/Block_private.h b/libkern/libkern/Block_private.h
+index d1f1a36..18ae796 100644
+--- a/libkern/libkern/Block_private.h
++++ b/libkern/libkern/Block_private.h
+@@ -263,6 +263,7 @@ typedef uintptr_t BlockByrefDestroyFunction;
+ #endif /* BLOCK_SMALL_DESCRIPTOR_SUPPORTED */
+ 
+ #define _Block_descriptor_ptrauth_discriminator 0xC0BB
++#define _Block_isa_ptrauth_discriminator 0x6AE1
+ 
+ // Values for Block_layout->flags to describe block objects
+ enum {
+@@ -440,6 +441,14 @@ _Block_get_descriptor(struct Block_layout *aBlock)
+ 	uintptr_t disc = ptrauth_blend_discriminator(
+ 		&aBlock->descriptor, _Block_descriptor_ptrauth_discriminator);
+ 	return ptrauth_auth_data(aBlock->descriptor, ptrauth_key_asda, disc);
++#elif __has_feature(ptrauth_calls)
++	void *raw = (void *)aBlock->descriptor;
++	if (raw != ptrauth_strip(raw, ptrauth_key_asda)) {
++		uintptr_t disc = ptrauth_blend_discriminator(
++			&aBlock->descriptor, _Block_descriptor_ptrauth_discriminator);
++		return ptrauth_auth_data(raw, ptrauth_key_asda, disc);
++	}
++	return raw;
+ #else
+ 	return aBlock->descriptor;
+ #endif

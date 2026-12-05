@@ -1,0 +1,116 @@
+diff --git a/pexpert/arm/pe_kprintf.c b/pexpert/arm/pe_kprintf.c
+--- a/pexpert/arm/pe_kprintf.c
++++ b/pexpert/arm/pe_kprintf.c
+@@ -926,6 +926,112 @@ opd_ufs_unixnu_gpt_check(void)
+ 	return ok ? 1 : 0;
+ }
+ 
++static int
++opd_ufs_read10_lun(uint8_t lun, uint64_t lba, uint32_t cnt, void *dst)
++{
++	uint8_t cdb[10] = {0};
++	cdb[0] = 0x28;
++	opd_put_be32(cdb + 2, (uint32_t)lba);
++	cdb[7] = (uint8_t)(cnt >> 8);
++	cdb[8] = (uint8_t)(cnt & 0xFF);
++	int r = opd_ufs_scsi(lun, cdb, 10, 2, OPD_DMA_DATA_OFF, cnt * OPD_SECTOR_SIZE);
++	if (r != 0) {
++		opd_utrl_configured = false;
++		if (opd_ufs_ensure_ready_locked()) {
++			r = opd_ufs_scsi(lun, cdb, 10, 2, OPD_DMA_DATA_OFF, cnt * OPD_SECTOR_SIZE);
++		}
++	}
++	if (r == 0) {
++		opd_io_copy_from(dst, (const volatile uint8_t *)(opd_dma_va + OPD_DMA_DATA_OFF), cnt * OPD_SECTOR_SIZE);
++	}
++	return r;
++}
++
++int native_ufs_part_read(uint32_t lun, uint64_t lba, uint32_t blocks, void *dst);
++int native_ufs_part_find(const char *name, uint32_t *lun, uint64_t *first, uint64_t *blocks);
++
++int
++native_ufs_part_read(uint32_t lun, uint64_t lba, uint32_t blocks, void *dst)
++{
++	if (!dst || blocks == 0 || lun > 7) {
++		return 0;
++	}
++	opd_guardian_ping();
++	opd_hw_acquire(false);
++	if (!opd_ufs_ensure_ready_locked()) {
++		opd_hw_release();
++		return 0;
++	}
++	uint8_t *out = (uint8_t *)dst;
++	uint32_t done = 0;
++	int rc = 0;
++	while (done < blocks) {
++		uint32_t chunk = blocks - done;
++		if (chunk > OPD_MAX_XFER_SECS) {
++			chunk = OPD_MAX_XFER_SECS;
++		}
++		rc = opd_ufs_read10_lun((uint8_t)lun, lba + done, chunk, out + (size_t)done * OPD_SECTOR_SIZE);
++		if (rc != 0) {
++			break;
++		}
++		done += chunk;
++	}
++	opd_hw_release();
++	return (rc == 0) ? 1 : 0;
++}
++
++int
++native_ufs_part_find(const char *name, uint32_t *lun, uint64_t *first, uint64_t *blocks)
++{
++	static const uint8_t kLuns[] = { 4, 0, 1, 2, 3, 5 };
++	if (!name || !name[0] || !lun || !first || !blocks) {
++		return 0;
++	}
++	opd_guardian_ping();
++	opd_hw_acquire(false);
++	if (!opd_ufs_ensure_ready_locked()) {
++		opd_hw_release();
++		return 0;
++	}
++	for (size_t li = 0; li < sizeof(kLuns); li++) {
++		uint8_t l = kLuns[li];
++		if (opd_ufs_read10_lun(l, 1, 1, opd_hdr_staging) != 0 ||
++		    bcmp(opd_hdr_staging, "EFI PART", 8) != 0) {
++			continue;
++		}
++		uint64_t ent_lba = *(uint64_t *)(opd_hdr_staging + 72);
++		uint32_t num_ent = *(uint32_t *)(opd_hdr_staging + 80);
++		uint32_t ent_sz = *(uint32_t *)(opd_hdr_staging + 84);
++		if (ent_sz < 128 || ent_sz > OPD_SECTOR_SIZE || num_ent == 0 || num_ent > 128) {
++			continue;
++		}
++		uint32_t per_sec = OPD_SECTOR_SIZE / ent_sz;
++		uint32_t nsec = (num_ent + per_sec - 1) / per_sec;
++		for (uint32_t s = 0; s < nsec; s++) {
++			if (opd_ufs_read10_lun(l, ent_lba + s, 1, opd_hdr_staging) != 0) {
++				break;
++			}
++			for (uint32_t i = 0; i < per_sec && (s * per_sec + i) < num_ent; i++) {
++				uint8_t *ent = opd_hdr_staging + (size_t)i * ent_sz;
++				uint64_t f = *(uint64_t *)(ent + 32);
++				uint64_t e = *(uint64_t *)(ent + 40);
++				if (f == 0 && e == 0) {
++					continue;
++				}
++				if (e >= f && opd_utf16_eq((const uint16_t *)(ent + 56), name)) {
++					*lun = l;
++					*first = f;
++					*blocks = e - f + 1;
++					opd_hw_release();
++					return 1;
++				}
++			}
++		}
++	}
++	opd_hw_release();
++	return 0;
++}
++
+ __attribute__((noinline))
+ static void
+ opd_el1_pac_probe(void)

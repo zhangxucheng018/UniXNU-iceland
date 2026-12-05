@@ -16,6 +16,7 @@ extern "C" {
 #include "IcelandTouchBoard.h"
 #include "IcelandNvtProtocol.h"
 
+void iceland_power_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern const uint8_t iceland_touch_fw[];
 extern const uint32_t iceland_touch_fw_size;
 
@@ -84,24 +85,67 @@ void nvtBusDelayMs(void *, unsigned ms) {
     if (ms) IOSleep(ms);
 }
 
-void publishFingers(const struct nvt_finger fingers[NVT_MAX_FINGERS], unsigned count, uint16_t maxX, uint16_t maxY) {
-    if (!maxX) maxX = TB_PANEL_X_MAX;
-    if (!maxY) maxY = TB_PANEL_Y_MAX;
+// NativeHidInput.cpp (ShengHidInput) maps native_touch_xs[i] from 0..30479 and
+// native_touch_ys[i] from 0..20319 into HID Report 3's 0..32767 logical range.
+static constexpr uint32_t kNativeHidMaxX = 30480u;
+static constexpr uint32_t kNativeHidMaxY = 20320u;
+
+void publishFingers(const struct nvt_finger fingers[NVT_MAX_FINGERS], unsigned count,
+                    unsigned rotMode, unsigned flipMask,
+                    uint32_t *outFirstHx, uint32_t *outFirstHy) {
+    // OPD2513 NT36536 reports native portrait 10x sub-pixel coords: X in 0..23999, Y in 0..33919
+    // (verified from live.dts panel-coords=<0x5dc0 0x8480>, Android getevent -p, and stock ko).
+    // Note: FWINFO b[4..7] swaps to 33920x24000 due to tx_rx_num_exchange_support; always use panel-coords.
+    const uint32_t rawMaxX = TB_PANEL_X_MAX;  // 24000
+    const uint32_t rawMaxY = TB_PANEL_Y_MAX;  // 33920
     if (count > 10u) count = 10u;
     uint32_t seq = __atomic_load_n(&native_touch_seq, __ATOMIC_RELAXED);
     __atomic_store_n(&native_touch_seq, seq + 1u, __ATOMIC_RELEASE);
     native_touch_count = count;
+    uint32_t firstHx = 0, firstHy = 0;
     for (unsigned i = 0; i < count; ++i) {
-        // Normalize raw IC coordinates to 0..32767 for NativeHidInput (Report 3).
-        uint32_t nx = (uint32_t)fingers[i].x * 32767u / maxX;
-        uint32_t ny = (uint32_t)fingers[i].y * 32767u / maxY;
-        if (nx > 32767u) nx = 32767u;
-        if (ny > 32767u) ny = 32767u;
-        native_touch_xs[i]  = (int)nx;
-        native_touch_ys[i]  = (int)ny;
+        uint32_t rx = fingers[i].x;
+        uint32_t ry = fingers[i].y;
+        if (rx >= rawMaxX) rx = rawMaxX - 1u;
+        if (ry >= rawMaxY) ry = rawMaxY - 1u;
+
+        // Rotate native portrait sensor (24000x33920) into GOP landscape (3392x2400).
+        // Default rotMode=1 (Android ROTATION_90 = 90 deg CCW, USB-C right, camera top):
+        //   lx = ry (0..33919), ly = (rawMaxX - 1) - rx (0..23999).
+        uint32_t lx, ly, landMaxX, landMaxY;
+        switch (rotMode & 3u) {
+        case 0u:  // Portrait 0 deg
+            lx = rx; ly = ry;
+            landMaxX = rawMaxX; landMaxY = rawMaxY;
+            break;
+        case 1u:  // Landscape 90 deg CCW (Android ROTATION_90 — default for OPD2513)
+            lx = ry; ly = (rawMaxX - 1u) - rx;
+            landMaxX = rawMaxY; landMaxY = rawMaxX;
+            break;
+        case 2u:  // Portrait 180 deg
+            lx = (rawMaxX - 1u) - rx; ly = (rawMaxY - 1u) - ry;
+            landMaxX = rawMaxX; landMaxY = rawMaxY;
+            break;
+        default:  // Landscape 270 deg (90 deg CW)
+            lx = (rawMaxY - 1u) - ry; ly = rx;
+            landMaxX = rawMaxY; landMaxY = rawMaxX;
+            break;
+        }
+        if (flipMask & 1u) lx = (landMaxX - 1u) - lx;
+        if (flipMask & 2u) ly = (landMaxY - 1u) - ly;
+
+        uint32_t hx = (uint32_t)((uint64_t)lx * (kNativeHidMaxX - 1u) / (landMaxX - 1u));
+        uint32_t hy = (uint32_t)((uint64_t)ly * (kNativeHidMaxY - 1u) / (landMaxY - 1u));
+        if (hx >= kNativeHidMaxX) hx = kNativeHidMaxX - 1u;
+        if (hy >= kNativeHidMaxY) hy = kNativeHidMaxY - 1u;
+        native_touch_xs[i]  = (int)hx;
+        native_touch_ys[i]  = (int)hy;
         native_touch_ids[i] = (int)fingers[i].id;
+        if (i == 0u) { firstHx = hx; firstHy = hy; }
     }
     __atomic_store_n(&native_touch_seq, seq + 2u, __ATOMIC_RELEASE);
+    if (outFirstHx) *outFirstHx = firstHx;
+    if (outFirstHy) *outFirstHy = firstHy;
     void (*fn)(void *) = __atomic_load_n(&gTouchSinkFn, __ATOMIC_ACQUIRE);
     if (fn) fn(gTouchSinkCtx);
 }
@@ -250,29 +294,42 @@ void touchWorker(void *arg, wait_result_t) {
           info.abs_x_max, info.abs_y_max, info.x_num, info.y_num);
 
     // Coordinate poll loop (GPIO 158 falling/low-active IRQ poll at 8ms / 120 Hz)
+    unsigned rotMode = 1u;  // Default: Android ROTATION_90 (90 deg CCW -> 3392x2400 landscape, USB-C right)
+    unsigned flipMask = 0u;
+    (void)PE_parse_boot_argn("touch-rot", &rotMode, sizeof rotMode);
+    (void)PE_parse_boot_argn("touch-flip", &flipMask, sizeof flipMask);
+
     uint8_t raw[NVT_COORD_BUF_LEN];
     struct nvt_finger fingers[NVT_MAX_FINGERS];
     unsigned prevCount = 0;
-    uint32_t totalPolls = 0, totalEvents = 0;
+    uint32_t totalPolls = 0, totalEvents = 0, readErrs = 0;
     for (;;) {
         uint32_t irqLevel = rd32(s->tlmmIrq.va, 4u) & 1u;
-        if (irqLevel == 0u || prevCount > 0u) {
-            unsigned cnt = 0;
-            if (nvt_read_coords_nt36536(&s->chip, fingers, &cnt, raw) == 0) {
-                if (cnt > 0u || prevCount > 0u) {
-                    publishFingers(fingers, cnt, info.abs_x_max, info.abs_y_max);
-                    if (cnt != prevCount || (totalEvents < 8u && cnt > 0u)) {
-                        IOLog("iceland-touch: event #%u fingers=%u f0=(%u,%u)\n",
-                              ++totalEvents, cnt,
-                              cnt ? fingers[0].x : 0u, cnt ? fingers[0].y : 0u);
-                    }
-                    prevCount = cnt;
+        // Unconditionally poll NT36536 coordinate buffer at 125 Hz (8 ms): NT36536 INT (GPIO 158) is a short
+        // falling-edge pulse that 8 ms level-sampling can miss completely! A 65-byte SPI read takes ~130 us.
+        unsigned cnt = 0;
+        int rrc = nvt_read_coords_nt36536(&s->chip, fingers, &cnt, raw);
+        if (rrc == 0) {
+            if (cnt > 0u || prevCount > 0u) {
+                uint32_t hx = 0, hy = 0;
+                publishFingers(fingers, cnt, rotMode, flipMask, &hx, &hy);
+                if (cnt != prevCount || (totalEvents < 12u && cnt > 0u)) {
+                    iceland_power_log("iceland-touch: event #%u fingers=%u raw=(%u,%u) hid=(%u,%u)\n",
+                                      ++totalEvents, cnt,
+                                      cnt ? fingers[0].x : 0u, cnt ? fingers[0].y : 0u, hx, hy);
                 }
+                prevCount = cnt;
+            }
+        } else {
+            // If another driver raced on QUP4 GCC vote register, re-assert QUP4_SE0 clock vote immediately!
+            if (++readErrs <= 5u || (readErrs % 100u) == 0u) {
+                wr32(s->gccVote.va, voteOff, rd32(s->gccVote.va, voteOff) | TB_VOTE_ALL);
+                iceland_power_log("iceland-touch: read_coords err=%d (#%u, revoted QUP4)\n", rrc, readErrs);
             }
         }
         if (++totalPolls == 1u) {
-            IOLog("iceland-touch: READY scanning (irq_pin158=%u, PID=0x%04x, ver=0x%02x)\n",
-                  irqLevel, info.pid, info.fw_ver);
+            iceland_power_log("iceland-touch: READY scanning (irq_pin158=%u, PID=0x%04x, ver=0x%02x, rot=%u, flip=%u, poll=uncond)\n",
+                              irqLevel, info.pid, info.fw_ver, rotMode, flipMask);
         }
         IOSleep(8);
     }

@@ -3,3 +3,8 @@ iceland-board-ufs-pac.patch
 iceland-4k-39bit-va.patch
 iceland-early-panic-diag.patch
 iceland-darwin26-lockdown-sysctl.patch
+iceland-block-descriptor-pac.patch
+iceland-arm64e-ptmf-workloop.patch
+iceland-ufs-part-read.patch
+iceland-wifi-association-event.patch
+iceland-wifi-dma-normal-nc.patch

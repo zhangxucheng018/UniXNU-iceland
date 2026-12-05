@@ -118,9 +118,8 @@ kernel_args = [
   "serial=3",
   "debug=0x14e",
   "vc-text=1",
-  "exec-log=1",
   "boot-progress=2",
-  "timebase-hz=24000000",
+  "timebase-hz=19200000",
   "timebase-user=1",
   "acm_fastsim=1",
   "apfs-boot-shim=1",
@@ -128,7 +127,7 @@ kernel_args = [
   "boot-payload-release=1",
   "use_contiguous_hint=0",
   "interrupt-masked-debug-mode=0",
-  "opd2513-ufs-test=1",
+  "sched_preemption_disable_debug_mode=0",
   "opd2513-panic-reboot=1",
 ]
 
@@ -140,6 +139,11 @@ owned_memory_size = "0x180000000"
 owned_memory_excluded_ranges = 64
 loader_inputs = true
 owned_memory_outside_ranges = 64
+# Fixed Low-DDR DMA arenas used by board drivers (must NOT be adopted by XNU VM)
+owned_memory_outside_reserved = [
+  "0xac000000:0x00100000", # IcelandAudioProbe kLowDmaPa (64 KiB 32-bit DMA)
+  "0xb0000000:0x08000000", # IcelandWifiProbe kWifiDmaPa (128 MiB Peach DMA arena)
+]
 packed_data_ramdisk = true
 persistent_data = true
 

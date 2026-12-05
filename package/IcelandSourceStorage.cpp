@@ -114,9 +114,11 @@ static void heartbeat_tick(thread_call_param_t, thread_call_param_t)
     }
 
     if (g_auto_reboot_secs > 0 && elapsed >= g_auto_reboot_secs) {
-        iceland_ufs_io_lock();
+        bool locked = (!g_ufs_io_lock || IOLockTryLock(g_ufs_io_lock));
         opd2513_psci_reset_now("auto-reboot-timeout");
-        iceland_ufs_io_unlock();
+        if (locked && g_ufs_io_lock) {
+            IOLockUnlock(g_ufs_io_lock);
+        }
         return;
     }
 

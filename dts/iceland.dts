@@ -20,6 +20,21 @@
 		stdout-path = "/soc@0/serial@a9c000:115200n8";
 	};
 
+	wlan {
+		compatible = "qcom,wcn786x", "qcom,wcn7850";
+		unixnu,adt-name = "wlan";
+		status = "okay";
+	};
+
+	bluetooth {
+		device_type = "bluetooth";
+		compatible = "qcom,wcn786x-bt", "qcom,wcn7850-bt";
+		unixnu,adt-name = "bluetooth";
+		transport-encoding = <1>;
+		transport-speed = <115200>;
+		status = "okay";
+	};
+
 	/*
 	 * Primary contiguous clean DRAM window for UniXNU ADT handoff (12 GiB).
 	 * Verified zero-hole System RAM 0x08_c0000000..0x0b_e4877fff in evidence/phase0/iomem.txt;

@@ -39,6 +39,8 @@ static_assert(sizeof(IOEthernetInterface) == SHENG_ETHERNET_INTERFACE_SIZE, "IOE
 
 extern kmod_info_t g_kernel_kmod_info;
 extern "C" void sheng_ethernet_static_init(void) __asm__("__GLOBAL__sub_I_ShengEthernet.cpp");
+extern "C" void iceland_power_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+extern "C" void iceland_wifi_menu_uc_opened(void) __attribute__((weak_import));
 // Result of the probe: 0 not run, 1 started, negative: the step that failed.
 extern "C" volatile int sheng_ethernet_state = 0;
 // The WiFi module's transmit function (consumes the frame; WifiNet.cpp), its Apple80211 request handler (an errno) and its link
@@ -92,6 +94,12 @@ public:
     bool initWithTask(task_t owningTask, void *securityID, UInt32 type) override {
         if (!IOUserClient::initWithTask(owningTask, securityID, type)) return false;
         administrator = clientHasPrivilege(securityID, kIOClientPrivilegeAdministrator) == kIOReturnSuccess;
+        static unsigned opens = 0;
+        if (opens < 24u) {
+            opens++;
+            iceland_power_log("iceland-wifi: uc open #%u type=%u admin=%d\n", opens, (unsigned)type, administrator ? 1 : 0);
+        }
+        if (iceland_wifi_menu_uc_opened) iceland_wifi_menu_uc_opened();
         return true;
     }
     IOReturn clientClose() override { terminate(); return kIOReturnSuccess; }
@@ -126,12 +134,15 @@ public:
             const uint32_t room = args->structureOutputDescriptor ? args->structureOutputDescriptorSize : args->structureOutputSize;
             if (!length) {
                 if (set) length = sent;
-                else if (room > 4) length = room < kDataMax ? room : static_cast<uint32_t>(kDataMax);
+                else if (room > 0 && room != 4) length = room < kDataMax ? room : static_cast<uint32_t>(kDataMax);
                 memcpy(input + kRequestAt + 24, &length, 4);
             }
             if ((set || code == SHENG_SIOCGA80211) && length <= kDataMax && sent <= kDataMax) {
-                if (set && !administrator) result = kIOReturnNotPrivileged;
-                else {
+                if (set && !administrator) {
+                    uint32_t rtype = 0; memcpy(&rtype, input + kRequestAt + 16, 4);
+                    iceland_power_log("iceland-wifi: uc set type=%u rejected (!admin)\n", rtype);
+                    result = kIOReturnNotPrivileged;
+                } else {
                     if (sent < length) memset(input + kDataAt + sent, 0, length - sent);   // what the caller did not send is zero
                     result = static_cast<IOReturn>(handler(code, input + kRequestAt, input + kDataAt, length));
                     if (!result && !set) {
@@ -154,7 +165,14 @@ public:
                         }
                     }
                 }
+            } else {
+                uint32_t rtype = 0; memcpy(&rtype, input + kRequestAt + 16, 4);
+                iceland_power_log("iceland-wifi: uc reject code=0x%x type=%u sent=%u len=%u room=%u\n", code, rtype, sent, length, room);
             }
+        } else {
+            iceland_power_log("iceland-wifi: uc bad input size=%u desc=%llu\n",
+                              (unsigned)args->structureInputSize,
+                              args->structureInputDescriptor ? (unsigned long long)args->structureInputDescriptor->getLength() : 0ULL);
         }
         IOFreeData(input, kInputSize);
         return result;
@@ -242,12 +260,15 @@ public:
         setLinkStatus(kIONetworkLinkValid, nullptr);
         return kIOReturnSuccess;
     }
-    // To the WiFi module's queue once it attached (it takes the frame in every case); before that consumed and counted as dropped,
-    // as a controller with no carrier does.
+    // To the WiFi module's queue once it attached; return ENOBUFS when the TX queue is full
+    // rather than kIOReturnOutputDropped (which the BSD stack interprets as ENOENT and aborts uploads).
     UInt32 outputPacket(mbuf_t packet, void *) override {
-        if (int (*output)(mbuf_t) = gWifiOutput) {output(packet); return kIOReturnOutputSuccess;}
+        if (int (*output)(mbuf_t) = gWifiOutput) {
+            const int err = output(packet);
+            return err ? static_cast<UInt32>(err) : kIOReturnOutputSuccess;
+        }
         freePacket(packet);
-        return kIOReturnOutputDropped;
+        return ENETDOWN;
     }
     void link(bool up) {
         if (up) setLinkStatus(kIONetworkLinkValid | kIONetworkLinkActive, medium, 1000ULL * 1000 * 1000);
@@ -279,8 +300,9 @@ bool ShengEthernet::start(IOService *provider)
     setProperty("IOClassNameOverride", "IO80211Controller");
     if (!attachInterface(reinterpret_cast<IONetworkInterface **>(&interface), false)) return false;
     interface->setProperty("IO80211InterfaceRole", "Infrastructure");
-    // The daemons whose profiles allow the original Wi-Fi user client and that open this one.
-    interface->setProperty("NativeSandboxGrantProcess", "airportd,sharingd,wifivelocityd");
+    // Grant macOS 27.3 Wi-Fi daemons & UI clients access to ShengWifiUserClient (comma-separated exact names).
+    interface->setProperty("NativeSandboxGrantProcess",
+        "airportd,sharingd,wifivelocityd,wifip2pd,WiFiAgent,networksetup,configd,ControlCenter,locationd");
     interface->registerService();
     return true;
 }

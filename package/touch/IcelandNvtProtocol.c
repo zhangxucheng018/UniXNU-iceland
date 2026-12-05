@@ -360,22 +360,25 @@ int nvt_read_coords_nt36536(struct nvt_chip *c, struct nvt_finger out[NVT_MAX_FI
     *out_count = 0;
     int r = nvt_read(c, c->event_buf_addr, raw, NVT_COORD_BUF_LEN);
     if (r) return r;
-    // Standard Novatek coordinate packet (6 bytes per finger, 10 fingers at raw[0..59]):
-    // byte 0: [7:3]=id (1..10), [1:0]=status (1=down, 2=move, 3=up)
-    // byte 1: x_hi, byte 2: y_hi, byte 3: [7:4]=x_lo, [3:0]=y_lo, byte 4: area, byte 5: pressure
+    // OPD2513 NT36536 high-resolution coordinate packet (6 bytes per finger, 10 fingers at raw[0..59]),
+    // verified directly against stock oplus_bsp_tp_nt36536_noflash.ko (nvt_get_touch_points_high_reso):
+    // byte 0: [7:3]=id (1..10), [2:0]=status (1=down, 2=move, 3=up, 5=palm, 6=hover)
+    // byte 1..2: 16-bit big-endian X (0..23999, portrait short edge)
+    // byte 3..4: 16-bit big-endian Y (0..33919, portrait long edge)
+    // byte 5: touch area / pressure
     unsigned n = 0;
     for (unsigned i = 0; i < NVT_MAX_FINGERS; ++i) {
         const uint8_t *p = raw + i * 6u;
         uint8_t id = p[0] >> 3;
-        uint8_t st = p[0] & 0x03u;
+        uint8_t st = p[0] & 0x07u;
         if (id == 0u || id > NVT_MAX_FINGERS) continue;
         if (st == 1u || st == 2u) {
             struct nvt_finger *f = &out[n++];
             f->id       = id;
             f->active   = 1u;
-            f->x        = (uint16_t)(((uint16_t)p[1] << 4) | ((p[3] >> 4) & 0x0fu));
-            f->y        = (uint16_t)(((uint16_t)p[2] << 4) | (p[3] & 0x0fu));
-            f->area     = p[4];
+            f->x        = (uint16_t)(((uint16_t)p[1] << 8) | p[2]);
+            f->y        = (uint16_t)(((uint16_t)p[3] << 8) | p[4]);
+            f->area     = p[5];
             f->pressure = p[5];
         }
     }

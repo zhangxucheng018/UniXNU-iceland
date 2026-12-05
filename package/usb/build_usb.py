@@ -108,10 +108,13 @@ public:
     (usb_out / 'OriginalUsbXhciABI.h').write_text(xhci_header)
 
     # 3. Compile IcelandDwc3.cpp + IcelandUsbProbe.cpp
+    ws_root = pkg.parents[2]
+    sheng_dwc3 = ws_root / 'checkouts/UniXNU-sheng/drivers/QcomDwc3'
     dwc3_o = usb_out / 'IcelandDwc3.o'
     probe_o = usb_out / 'IcelandUsbProbe.o'
-    compile_cpp(usb_dir / 'IcelandDwc3.cpp', dwc3_o, ('-I', str(usb_out), '-I', str(usb_dir)))
-    compile_cpp(usb_dir / 'IcelandUsbProbe.cpp', probe_o, ('-I', str(usb_out), '-I', str(usb_dir)))
+    usb_inc = ('-I', str(usb_out), '-I', str(usb_dir), '-I', str(sheng_dwc3))
+    compile_cpp(usb_dir / 'IcelandDwc3.cpp', dwc3_o, usb_inc)
+    compile_cpp(usb_dir / 'IcelandUsbProbe.cpp', probe_o, usb_inc)
 
     # 4. Bind AppleUSBXDCI & AppleUSBXHCI vtables with strict PAC diversity verification
     usb_raw = dwc3_o.read_bytes()

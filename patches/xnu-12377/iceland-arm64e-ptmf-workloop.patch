@@ -1,0 +1,66 @@
+diff --git a/iokit/Kernel/IOServicePM.cpp b/iokit/Kernel/IOServicePM.cpp
+index cd18d0d..1e622ec 100644
+--- a/iokit/Kernel/IOServicePM.cpp
++++ b/iokit/Kernel/IOServicePM.cpp
+@@ -507,12 +507,16 @@ IOService::PMinit( void )
+ 		assert(fDriverCallEntry);
+ 
+ 		// Check for powerChangeDone override.
++#if !__has_builtin(__builtin_load_member_function_pointer) && __has_feature(ptrauth_calls)
++		fPCDFunctionOverride = true;
++#else
+ 		if (OSMemberFunctionCast(void (*)(void),
+ 		    getResourceService(), &IOService::powerChangeDone) !=
+ 		    OSMemberFunctionCast(void (*)(void),
+ 		    this, &IOService::powerChangeDone)) {
+ 			fPCDFunctionOverride = true;
+ 		}
++#endif
+ 
+ #if PM_VARS_SUPPORT
+ 		IOPMprot * prot = new IOPMprot;
+@@ -1338,6 +1342,9 @@ IOService::handleRegisterPowerDriver( IOPMRequest * request )
+ 
+ 		root = getPlatform()->getProvider();
+ 		assert(root);
++#if !__has_builtin(__builtin_load_member_function_pointer) && __has_feature(ptrauth_calls)
++		if (true) {
++#else
+ 		if (!root ||
+ 		    ((OSMemberFunctionCast(void (*)(void),
+ 		    root, &IOService::powerStateDidChangeTo)) !=
+@@ -1347,6 +1354,7 @@ IOService::handleRegisterPowerDriver( IOPMRequest * request )
+ 		    root, &IOService::powerStateWillChangeTo)) !=
+ 		    ((OSMemberFunctionCast(void (*)(void),
+ 		    this, &IOService::powerStateWillChangeTo))))) {
++#endif
+ 			if (fInterestedDrivers->findItem(powerDriver) == NULL) {
+ 				PM_LOCK();
+ 				fInterestedDrivers->appendNewInformee(powerDriver);
+diff --git a/iokit/Kernel/IOWorkLoop.cpp b/iokit/Kernel/IOWorkLoop.cpp
+index 1d93f46..da9e221 100644
+--- a/iokit/Kernel/IOWorkLoop.cpp
++++ b/iokit/Kernel/IOWorkLoop.cpp
+@@ -707,6 +707,14 @@ IOWorkLoop::eventSourcePerformsWork(IOEventSource *inEventSource)
+ 	} else if (IOEventSource::kActive & inEventSource->flags) {
+ 		result = true;
+ 	} else if (controlG) {
++#if !__has_builtin(__builtin_load_member_function_pointer) && __has_feature(ptrauth_calls)
++		/* Without __builtin_load_member_function_pointer on arm64e ptrauth, OSMemberFunctionCast
++		 * returns the shared vfpthunk for virtual methods so ptr1 == ptr2 for every subclass.
++		 * Only treat IOCommandGate as passive; keep all other event sources active on eventChain. */
++		if (inEventSource->getMetaClass() == controlG->getMetaClass()) {
++			result = false;
++		}
++#else
+ 		void *  ptr1;
+ 		void *  ptr2;
+ 
+@@ -716,6 +724,7 @@ IOWorkLoop::eventSourcePerformsWork(IOEventSource *inEventSource)
+ 		if (ptr1 == ptr2) {
+ 			result = false;
+ 		}
++#endif
+ 	}
+ 
+ 	return result;
