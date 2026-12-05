@@ -720,26 +720,28 @@ void gpuIrq(void *) {
     const bool handled = gIrq.handle(&r) == kIOReturnSuccess;
     gIrqSeen = gIrqSeen | r.status;
     gIrqEmpty = handled && r.status ? 0 : gIrqEmpty + 1;
+    const uint32_t nonFence = r.status & ~((1u << 20) | (1u << 8) | (1u << 0));
     if (handled && (r.flags & NativeAdrenoIrqFatal)) {
         gIrqFatalStatus = gIrqFatalStatus | r.status;
         if (r.cp_status) gIrqFatalCp = r.cp_status;
         if (r.protect_status) gIrqFatalProt = r.protect_status;
         // Mask off level-triggered fatal error bits immediately so CPU 0 never locks in an IRQ storm.
-        const uint32_t nonFence = r.status & ~((1u << 20) | (1u << 8) | (1u << 0));
         if (nonFence) {
             gIrqMaskActive = gIrqMaskActive & ~nonFence;
             gwr(nullptr, IGM_WIN_GPU, A840_RBBM_INT_0_MASK * 4, gIrqMaskActive);
         }
     }
-    if (r.status && r.status == gIrqLastStatus) {
+    // Only guard repeating NON-FENCE status bursts; normal fence completion IRQs (bit 20 / 8 / 0)
+    // legitimately fire thousands of times in a row during smooth 60/120Hz rendering!
+    if (nonFence && nonFence == gIrqLastStatus) {
         gIrqConsecSame = gIrqConsecSame + 1;
         if (gIrqConsecSame > 2000) {
-            gIrqMaskActive = gIrqMaskActive & ~r.status;
+            gIrqMaskActive = gIrqMaskActive & ~nonFence;
             gwr(nullptr, IGM_WIN_GPU, A840_RBBM_INT_0_MASK * 4, gIrqMaskActive);
             gIrqConsecSame = 0;
         }
     } else {
-        gIrqLastStatus = r.status;
+        gIrqLastStatus = nonFence;
         gIrqConsecSame = 0;
     }
     if (gIrqEmpty > 100000) {
@@ -862,7 +864,9 @@ static uint64_t gpuDcvsBusyTicks() {
     return uint64_t(hi2) << 32 | lo;
 }
 static bool gpuDcvsVote(uint32_t level) {
-    uint32_t vote[3] = {1, level, ihf_gpu_levels[level].bw};
+    // Always keep DDR/NOC bandwidth at bw=11 so LPDDR5X, UFS, PCIe, verbose console scroll, and 120Hz GOP
+    // stay at 100% full speed while GX GPU core clock scales dynamically (342..1200 MHz) to save power!
+    uint32_t vote[3] = {1, level, 11};
     return exchange(4, IHF_MSG_GX_BW_PERF_VOTE, vote, 3);
 }
 static uint32_t gpuDcvsLevelFor(uint64_t hz, uint32_t top) {
@@ -1134,8 +1138,11 @@ void logSummary(const ig_result &r, unsigned have) {
     IOLog("iceland-gpu: cmddb st=%d found=0x%02x gmu_ctx=0x%x gmu st=%u ph=%u ver=0x%08x fw=0x%08x(%u) hfi=0x%08x(%u)\n",
           gM4.db.status, gM4.db.found, unsigned(gM5.ctx_status), unsigned(gM5.gmu.status), gM5.gmu.phase,
           gM5.gmu.version, gM5.gmu.fw_init, gM5.gmu.fw_polls, gM5.gmu.hfi_status, gM5.gmu.hfi_polls);
-    IOLog("iceland-gpu: hfi step=%u oob=%d(%u) pwr=0x%08x->0x%08x gx_polls=%u rbbm=0x%08x\n",
-          gM6.step, gM6.oob_ok, gM6.oob_polls, gM6.pwr_before, gM6.pwr_after, gM6.gx_polls, gM6.rbbm);
+    IOLog("iceland-gpu: hfi step=%u oob=%d(%u) pwr=0x%08x->0x%08x gx_polls=%u rbbm=0x%08x perf=%u(%uMHz,bw=%u)\n",
+          gM6.step, gM6.oob_ok, gM6.oob_polls, gM6.pwr_before, gM6.pwr_after, gM6.gx_polls, gM6.rbbm,
+          gM6.t.perf_index,
+          (gM6.t.perf_index < IHF_GPU_LEVELS ? ihf_gpu_levels[gM6.t.perf_index].khz / 1000u : 0u),
+          gM6.t.bw_index);
     IOLog("iceland-gpu: hw wr=%u io=%u rb=%u/%u bad=%05x=%08x/%08x slices=0x%08x fuse=0x%08x/0x%08x\n",
           gM7.writes, gM7.io_errors, gM7.matched, gM7.checked, gM7.bad_reg, gM7.bad_got, gM7.bad_want,
           gM7.slices, gM7.fuse_freq, gM7.fuse_value);
@@ -1174,19 +1181,41 @@ void gpuThread(void *argument, wait_result_t) {
         if (PE_parse_boot_argn("gpu-metal", &metal, sizeof metal) && metal == 1 && gM10.step >= 8) {
             auto opdPuts = [](const char *s) { while (*s) opd2513_log_putc(*s++); };
             publishMetal();
-            for (unsigned tick = 1; tick <= 40; ++tick) {
+            // Enable GMU AO GPU busy counter so we can report real GPU utilization % even when DCVS is off.
+            gwr(nullptr, IGM_WIN_GMU, IGM_GMU(IGM_AO_GPU_CX_BUSY_MASK), 0xff000000u);
+            {
+                uint32_t sel = 0;
+                if (!grd(nullptr, IGM_WIN_GMU, IGM_GMU(IGM_POWER_COUNTER_SELECT_XO0), &sel))
+                    gwr(nullptr, IGM_WIN_GMU, IGM_GMU(IGM_POWER_COUNTER_SELECT_XO0), (sel & ~0xffu) | (1u << 5));
+                gwr(nullptr, IGM_WIN_GMU, IGM_GMU(IGM_POWER_COUNTER_ENABLE), 1);
+            }
+            uint64_t prevBusy = gpuDcvsBusyTicks();
+            uint64_t prevT = mach_absolute_time();
+            uint32_t prevSub = 0;
+            for (unsigned tick = 1; tick <= 60; ++tick) {
                 IOSleep(3000);
                 const auto &d = native_adreno_metal_diag;
                 uint32_t sub = 0, ret = 0;
                 (void)native_adreno_fences(&sub, &ret);
-                char line[320];
+                const uint64_t nowBusy = gpuDcvsBusyTicks();
+                const uint64_t nowT = mach_absolute_time();
+                uint64_t dtNs = 0;
+                absolutetime_to_nanoseconds(nowT - prevT, &dtNs);
+                const uint64_t busyNs = (nowBusy - prevBusy) * 625ULL / 12ULL;
+                const unsigned busyPct = dtNs ? (unsigned)((busyNs * 100ULL) / dtNs) : 0u;
+                const uint32_t dSub = sub - prevSub;
+                prevBusy = nowBusy;
+                prevT = nowT;
+                prevSub = sub;
+                const uint32_t curLvl = gDcvsLevel ? gDcvsLevel : gM6.t.perf_index;
+                const uint32_t curMhz = curLvl < IHF_GPU_LEVELS ? (ihf_gpu_levels[curLvl].khz / 1000u) : 0u;
+                char line[360];
                 snprintf(line, sizeof line,
-                         "[gpu] live t=%us opens=%u cls=%u bad=%u calls=%u ext=%u(sel=%u,st=0x%x) sub=%u ret=%u opener=%s grants=%u irq=%u seen=0x%x fat=0x%x cp=0x%x prot=0x%x\n",
-                         tick * 3u, d.opens, d.closes, d.bad, d.calls,
-                         d.ext_entries, d.ext_selector, d.ext_status, sub, ret,
-                         d.opener[0], d.grants,
-                         (unsigned)gIrqCount, (unsigned)gIrqSeen, (unsigned)gIrqFatalStatus,
-                         (unsigned)gIrqFatalCp, (unsigned)gIrqFatalProt);
+                         "[gpu] live t=%us mhz=%u(L%u,bw=%u) busy=%u%% sub=%u(+%u) ret=%u opens=%u ext=%u(sel=%u,st=0x%x) opener=%s irq=%u fat=0x%x\n",
+                         tick * 3u, curMhz, curLvl, gM6.t.bw_index, busyPct > 100u ? 100u : busyPct,
+                         sub, dSub, ret, d.opens,
+                         d.ext_entries, d.ext_selector, d.ext_status,
+                         d.opener[0], (unsigned)gIrqCount, (unsigned)gIrqFatalStatus);
                 opdPuts(line);
                 if (d.report[0] || d.report2[0]) {
                     snprintf(line, sizeof line, "[gpu] rep1='%s' rep2='%s'\n", d.report, d.report2);
