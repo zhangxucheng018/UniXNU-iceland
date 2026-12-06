@@ -32,6 +32,13 @@ void usbWorker(void *, wait_result_t) {
         const OSReturn xhciLoaded = OSKextLoadKextWithIdentifier("com.apple.driver.usb.AppleUSBXHCI");
         qcom_dwc3_host_load((int)xhciLoaded);
         IOLog("iceland-usb: AppleUSBXHCI kext load=0x%x\n", (unsigned)xhciLoaded);
+        const OSReturn hubLoaded  = OSKextLoadKextWithIdentifier("com.apple.driver.usb.AppleUSBHub");
+        const OSReturn compLoaded = OSKextLoadKextWithIdentifier("com.apple.driver.usb.AppleUSBHostCompositeDevice");
+        const OSReturn hidLoaded  = OSKextLoadKextWithIdentifier("com.apple.driver.usb.IOUSBHostHIDDevice");
+        const OSReturn msdLoaded  = OSKextLoadKextWithIdentifier("com.apple.iokit.IOUSBMassStorageDriver");
+        const OSReturn sbcLoaded  = OSKextLoadKextWithIdentifier("com.apple.iokit.IOSCSIBlockCommandsDevice");
+        IOLog("iceland-usb: host kexts hub=0x%x comp=0x%x hid=0x%x msd=0x%x sbc=0x%x\n",
+              (unsigned)hubLoaded, (unsigned)compLoaded, (unsigned)hidLoaded, (unsigned)msdLoaded, (unsigned)sbcLoaded);
         void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
         if (!handle) {
             native_usb_stats[0] = (uint32_t)-10;

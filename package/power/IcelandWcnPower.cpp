@@ -629,3 +629,82 @@ extern "C" int iceland_wcn_power_get(unsigned radio) {
     IOLockUnlock(l);
     return rc;
 }
+
+// Switch SM8850P PMIH0108 eUSB2 Repeater (spmi_bus1 SID 7, PPID 0x7fd) between Host and Device mode.
+// Linux phy-qcom-eusb2-repeater.c: host forces 19.2 MHz clock (FORCE_EN_5 0xe8 = 0x40, FORCE_VAL_5 0xed = 0x40); device clears both to 0.
+extern "C" int iceland_eusb2_repeater_mode(bool host) {
+    Win core, chnlMap, chnlOwner1, chnls, obs;
+    if (!mapWin(core, kSpmiCore, 0x3000) ||
+        !mapWin(chnlMap, kSpmiChnlMap, 0x8000) ||
+        !mapWin(chnlOwner1, kSpmiChnlOwner1, 0x8000)) {
+        unmapWin(core); unmapWin(chnlMap); unmapWin(chnlOwner1);
+        return -12;
+    }
+    const uint32_t ver       = core.va[0];
+    const bool isV8          = ((ver >> 28) == 8u) || ((ver >> 24) >= 0x70u);
+    const uint32_t bus0Count = isV8 ? (core.va[1] & 0x1fffu) : 512u;
+    const uint32_t bus1Count = isV8 ? (core.va[2] & 0x1fffu) : 0u;
+    const uint32_t scanStart = isV8 ? bus0Count : 0u;
+    const uint32_t scanEnd   = isV8 ? (bus0Count + bus1Count) : bus0Count;
+
+    constexpr uint32_t kRepeaterPpid = 0x7fdu; // pmih0108@7 eusb2_repeater@fd00
+    int apid = -1, owner = -1;
+    uint32_t rawMap = 0, rawOw = 0, rawOwRel = 0;
+    for (uint32_t i = scanStart; i < scanEnd && i < 0x2000u && (i - scanStart) < 0x2000u; ++i) {
+        uint32_t map = chnlMap.va[i];
+        if (!map) continue;
+        uint32_t ppid = map & 0x1fffu;
+        if (ppid != kRepeaterPpid) continue;
+        uint32_t owRel = chnlOwner1.va[i - scanStart] & 7u;
+        if (apid < 0 || owRel == 0u) { apid = (int)i; owner = (int)owRel; rawMap = map; rawOw = owRel; rawOwRel = owRel; }
+    }
+    unmapWin(core); unmapWin(chnlMap); unmapWin(chnlOwner1);
+
+    if (apid < 0 || owner != 0) {
+        iceland_power_log("[usb-rep] pmih0108 0x7fd unavailable apid=%d map=0x%x ow=(%u,%u)\n",
+                          apid, rawMap, rawOw, rawOwRel);
+        return -13;
+    }
+    if (!mapWin(chnls, kSpmiChnls, 0x400000)) return -12;
+    const bool hasObs = mapWin(obs, 0x0c4c0000ULL, 0x400000);
+    const uint32_t rwStride  = isV8 ? 0x200u : 0x1000u;
+    const uint32_t obsStride = isV8 ? 0x20u  : 0x1000u;
+
+    uint8_t preEn = 0, preVal = 0, st = 0, ty = 0, sub = 0;
+    int rdRc = hasObs ? spmiRead8(obs.va, obsStride, apid, 0x04u, &ty) : -1;
+    if (!rdRc) {
+        (void)spmiRead8(obs.va, obsStride, apid, 0x05u, &sub);
+        (void)spmiRead8(obs.va, obsStride, apid, 0x08u, &st);
+        (void)spmiRead8(obs.va, obsStride, apid, 0xe8u, &preEn);
+        (void)spmiRead8(obs.va, obsStride, apid, 0xedu, &preVal);
+    }
+    if (rdRc != 0 || ty == 0u || ty == 0xffu) {
+        iceland_power_log("[usb-rep] pmih0108 0x7fd SAFETY ABORT apid=%d rdRc=%d ty=%02x/%02x\n",
+                          apid, rdRc, ty, sub);
+        unmapWin(obs); unmapWin(chnls);
+        return -14;
+    }
+    // Enable and apply OPD2513 (OnePlus Pad 3 Pro / PMIH0108) eUSB2 repeater tuning before setting Host/Device clock:
+    // EN_CTL1(0x46)=0x80, PREEM(0x57)=0x03, DISC(0x53)=0x07, AMP(0x51)=0x0e, SLEW(0x55)=0x02, SQUELCH(0x54)=0x04.
+    int rc = 0;
+    if (host) {
+        static const struct { uint8_t reg, val; } kOpd2513RptrTune[] = {
+            { 0x46u, 0x80u }, { 0x57u, 0x03u }, { 0x53u, 0x07u },
+            { 0x51u, 0x0eu }, { 0x55u, 0x02u }, { 0x54u, 0x04u },
+        };
+        for (const auto &t : kOpd2513RptrTune) {
+            if (!rc) rc = spmiWrite8(chnls.va, rwStride, apid, t.reg, t.val);
+        }
+    }
+    const uint8_t force = host ? 0x40u : 0x00u;
+    if (!rc) rc = spmiWrite8(chnls.va, rwStride, apid, 0xe8u, force);
+    if (!rc) rc = spmiWrite8(chnls.va, rwStride, apid, 0xedu, force);
+    uint8_t postEn = 0, postVal = 0;
+    (void)spmiRead8(obs.va, obsStride, apid, 0xe8u, &postEn);
+    (void)spmiRead8(obs.va, obsStride, apid, 0xedu, &postVal);
+    unmapWin(obs); unmapWin(chnls);
+
+    iceland_power_log("[usb-rep] pmih0108 0x7fd host=%d apid=%d ty=%02x/%02x st=%02x pre=(%02x,%02x) post=(%02x,%02x) rc=%d\n",
+                      host ? 1 : 0, apid, ty, sub, st, preEn, preVal, postEn, postVal, rc);
+    return rc;
+}

@@ -17,6 +17,7 @@ extern "C" {
 #include "IcelandNvtProtocol.h"
 
 void iceland_power_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void iceland_input_boost(uint32_t ms) __attribute__((weak_import));
 extern const uint8_t iceland_touch_fw[];
 extern const uint32_t iceland_touch_fw_size;
 
@@ -312,6 +313,7 @@ void touchWorker(void *arg, wait_result_t) {
         if (rrc == 0) {
             if (cnt > 0u || prevCount > 0u) {
                 uint32_t hx = 0, hy = 0;
+                if (cnt > 0u && &iceland_input_boost) iceland_input_boost(450u);
                 publishFingers(fingers, cnt, rotMode, flipMask, &hx, &hy);
                 if (cnt != prevCount || (totalEvents < 12u && cnt > 0u)) {
                     iceland_power_log("iceland-touch: event #%u fingers=%u raw=(%u,%u) hid=(%u,%u)\n",

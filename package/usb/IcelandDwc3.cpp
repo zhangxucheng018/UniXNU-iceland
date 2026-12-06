@@ -17,6 +17,7 @@
 extern "C" {
 int armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *, uint32_t *, uint64_t *);
 int armcpu_spi_mask(uint32_t, bool);
+int iceland_eusb2_repeater_mode(bool host) __attribute__((weak_import));
 void iceland_power_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern volatile uint32_t native_legacy_pm_stage, native_legacy_pm_calls, native_legacy_pm_callbacks, native_legacy_pm_ordinal;
 extern volatile int native_legacy_pm_status;
@@ -286,6 +287,8 @@ static void setCoreRole(int role) {
     gGlobals.va[0x200 / 4] = gGlobals.va[0x200 / 4] & ~((1u << 6) | (1u << 8));
     gGlobals.va[0x2c0 / 4] = gGlobals.va[0x2c0 / 4] & ~(1u << 17);
     barrier();
+    if (role == kRoleHost && !gSuperSpeed) selectUtmiClock();
+    if (&iceland_eusb2_repeater_mode) (void)iceland_eusb2_repeater_mode(role == kRoleHost);
     gCoreRole = role;
     gDeviceStackAllowed = (role == kRoleDevice);
 }
@@ -346,7 +349,9 @@ static void roleThread(void *, wait_result_t) {
         if (role == kRoleHost) gDeviceStackAllowed = false;
         if (gRoleApplied == kRoleDevice && gController) {
             IOService::getResourceService()->removeProperty("AppleUSBCableType");
-            gController->cable(false);
+            const uint32_t before = native_usb_stats[13];
+            native_usb_stats[20] = (uint32_t)gController->cable(false);
+            for (unsigned i = 0; i < 200u && native_usb_stats[13] == before; ++i) IOSleep(10);
         } else if (gRoleApplied == kRoleHost && gHostNub) {
             gHostNub->terminate(kIOServiceSynchronous);
             gHostNub->release();

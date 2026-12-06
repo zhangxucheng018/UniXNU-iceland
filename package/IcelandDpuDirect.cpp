@@ -17,6 +17,8 @@ bool iceland_dpu_flip(uint32_t iova);
 bool iceland_dpu_flushed(void);
 bool iceland_dpu_faulted(void);
 uint32_t iceland_dpu_panel_iova(void);
+bool iceland_dpu_refresh_probe(void);
+bool iceland_dpu_refresh(uint32_t *frame, uint64_t *since_ns, uint32_t *since_q16);
 }
 
 namespace {
@@ -321,4 +323,90 @@ extern "C" bool iceland_dpu_flushed(void) {
 
 extern "C" uint32_t iceland_dpu_panel_iova(void) {
     return gDpu.panel;
+}
+
+namespace {
+constexpr uint32_t kIntf1Off     = 0x18e000u;
+constexpr uint32_t kIntfCount    = 2u;
+constexpr uint32_t kIntfStep     = 0x1000u;
+constexpr uint32_t kIntfEngine   = 0x000u;
+constexpr uint32_t kIntfHsync    = 0x008u;
+constexpr uint32_t kIntfVperiod  = 0x00cu;
+constexpr uint32_t kIntfFrames   = 0x0acu;
+constexpr uint32_t kIntfLines    = 0x0b0u;
+constexpr uint32_t kTearEn       = 0x284u;
+constexpr uint32_t kTearVsync    = 0x288u;
+constexpr uint32_t kTearInit     = 0x294u;
+constexpr uint32_t kTearRdptr    = 0x298u;
+constexpr uint32_t kTearAutoref  = 0x2b4u;
+
+struct DpuRefreshState {
+    MapWin intf;
+    uint32_t frames = ~0u;
+    uint32_t tear = ~0u;
+    uint32_t lineTicks = 0, init = 0;
+    uint32_t video = ~0u, vtotal = 0;
+    bool probed = false, ok = false;
+} gRr;
+}  // namespace
+
+extern "C" bool iceland_dpu_refresh_probe(void) {
+    if (gRr.probed) return gRr.ok;
+    gRr.probed = true;
+    uint32_t lock = 0;
+    if (!PE_parse_boot_argn("vsync-lock", &lock, sizeof lock) || lock == 0u) return false;
+    if (!mapMmio(gRr.intf, kMdssPa + kIntf1Off, kIntfCount * kIntfStep)) {
+        iceland_power_log("icedpu: refresh lock: INTF MMIO map failed\n");
+        return false;
+    }
+    uint32_t f0[kIntfCount], l0[kIntfCount], v0[kIntfCount];
+    for (unsigned i = 0; i < kIntfCount; ++i) {
+        f0[i] = rd(gRr.intf.va, i * kIntfStep + kIntfFrames);
+        l0[i] = rd(gRr.intf.va, i * kIntfStep + kTearRdptr);
+        v0[i] = rd(gRr.intf.va, i * kIntfStep + kIntfLines);
+    }
+    IOSleep(25);
+    gRr.frames = ~0u;
+    gRr.video = ~0u;
+    gRr.tear = ~0u;
+    for (unsigned i = 0; i < kIntfCount; ++i) {
+        const uintptr_t b = gRr.intf.va + (uintptr_t)i * kIntfStep;
+        const uint32_t en = rd(b, kTearEn), cfg = rd(b, kTearVsync), init = rd(b, kTearInit), ptr = rd(b, kTearRdptr);
+        const uint32_t f1 = rd(b, kIntfFrames), engine = rd(b, kIntfEngine), hsync = rd(b, kIntfHsync), vper = rd(b, kIntfVperiod);
+        const uint32_t line = rd(b, kIntfLines), htotal = hsync >> 16, vtotal = htotal ? vper / htotal : 0u;
+        iceland_power_log("icedpu: refresh lock: intf%u frames %u->%u/25ms eng=%08x %ux%u line=%u->%u tear=(%08x,%08x,%08x->%08x,ar=%08x)\n",
+                          i + 1u, f0[i], f1, engine, htotal, vtotal, v0[i], line, en, cfg, l0[i], ptr, rd(b, kTearAutoref));
+        if (f1 == 0xffffffffu || en == 0xffffffffu || engine == 0xffffffffu) continue;
+        if (gRr.frames == ~0u && f1 != f0[i]) gRr.frames = i * kIntfStep;
+        if (gRr.video == ~0u && (engine & 1u) && vtotal >= 1000u && vtotal <= 16384u && line != v0[i]) {
+            gRr.video = i * kIntfStep;
+            gRr.vtotal = vtotal;
+        }
+        if (gRr.tear == ~0u && (en & 1u) && (cfg & (1u << 19)) && (cfg & 0xffffu) != 0u && ptr != l0[i]) {
+            gRr.tear = i * kIntfStep;
+            gRr.lineTicks = cfg & 0xffffu;
+            gRr.init = init & 0xffffu;
+        }
+    }
+    gRr.ok = (gRr.frames != ~0u);
+    iceland_power_log("icedpu: refresh lock: %s, %s\n",
+                      !gRr.ok ? "OFF (no frame counter)" : (gRr.frames ? "intf2" : "intf1"),
+                      !gRr.ok ? "-" : (gRr.video != ~0u ? "video line phase" : (gRr.tear != ~0u ? "tear rdptr phase" : "period only")));
+    return gRr.ok;
+}
+
+extern "C" bool iceland_dpu_refresh(uint32_t *frame, uint64_t *since_ns, uint32_t *since_q16) {
+    *since_ns = ~0ULL;
+    *since_q16 = ~0u;
+    if (!gRr.ok) return false;
+    if (gRr.video != ~0u) {
+        const uint32_t line = rd(gRr.intf.va, gRr.video + kIntfLines);
+        if (line < gRr.vtotal) *since_q16 = static_cast<uint32_t>((static_cast<uint64_t>(line) << 16) / gRr.vtotal);
+    } else if (gRr.tear != ~0u) {
+        const uint32_t ptr = rd(gRr.intf.va, gRr.tear + kTearRdptr) & 0xffffu;
+        const uint64_t ns = static_cast<uint64_t>((ptr - gRr.init) & 0xffffu) * gRr.lineTicks * 625ULL / 12ULL;
+        if (ns < 20000000ULL) *since_ns = ns;
+    }
+    *frame = rd(gRr.intf.va, gRr.frames + kIntfFrames);
+    return true;
 }

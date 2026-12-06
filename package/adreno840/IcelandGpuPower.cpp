@@ -54,6 +54,8 @@ extern kmod_info_t g_kernel_kmod_info;
 volatile uint32_t native_adreno_pool_mib = 0;
 extern volatile uint32_t native_adreno_pool_status, native_adreno_pool_stats[8];
 extern volatile uint32_t native_adreno_io_coherent;
+extern volatile uint32_t native_adreno_owned_coherent;
+extern volatile uint32_t native_adreno_walk_coherent[3];
 volatile uint32_t native_adreno_flush_imports = 0;
 volatile uint32_t native_gpu_dcvs[15] = {};
 unsigned int native_pmap_user_mappings(uint32_t, void **, uint64_t *, char *) { return 0; }
@@ -874,6 +876,7 @@ static uint32_t gpuDcvsLevelFor(uint64_t hz, uint32_t top) {
     while (l < top && uint64_t(ihf_gpu_levels[l].khz) * 1000 < hz) ++l;
     return l;
 }
+extern "C" void iceland_gpu_activity_notify(uint32_t busyPct) __attribute__((weak_import));
 static void gpuDcvsThread(void *, wait_result_t) {
     uint32_t topMax = IHF_GPU_LEVELS - 1, arg = 0, minLevel = 1;
     if (PE_parse_boot_argn("iceland-gpu-dcvs-max", &arg, sizeof arg) && arg >= 1 && arg < IHF_GPU_LEVELS) topMax = arg;
@@ -888,10 +891,10 @@ static void gpuDcvsThread(void *, wait_result_t) {
         gwr(nullptr, IGM_WIN_GMU, IGM_GMU(IGM_POWER_COUNTER_SELECT_XO0), (sel & ~0xffu) | (1u << 5));
     gwr(nullptr, IGM_WIN_GMU, IGM_GMU(IGM_POWER_COUNTER_ENABLE), 1);
     if (gpuDcvsVote(cur)) gDcvsLevel = cur;
-    IOLog("iceland-gpu: DCVS on levels %u..%u (%u..%u MHz), start %u MHz\n", minLevel, topMax,
+    IOLog("iceland-gpu: DCVS 120Hz on levels %u..%u (%u..%u MHz), start %u MHz\n", minLevel, topMax,
           ihf_gpu_levels[minLevel].khz / 1000, ihf_gpu_levels[topMax].khz / 1000, ihf_gpu_levels[cur].khz / 1000);
     uint64_t boostTicks = 0;
-    nanoseconds_to_absolutetime(50ull * NSEC_PER_MSEC, &boostTicks);
+    nanoseconds_to_absolutetime(150ull * NSEC_PER_MSEC, &boostTicks);
     uint64_t lastBusy = gpuDcvsBusyTicks(), lastT = mach_absolute_time(), idleSince = lastT;
     uint64_t runNs = 0, boostUntil = 0, boostHz = 0;
     uint32_t down = 0, hold = 0;
@@ -899,7 +902,7 @@ static void gpuDcvsThread(void *, wait_result_t) {
     uint64_t lastSubmitT = 0;
     for (;;) {
         uint64_t deadline;
-        clock_interval_to_deadline(16, NSEC_PER_MSEC, &deadline);
+        clock_interval_to_deadline(8, NSEC_PER_MSEC, &deadline);
         (void)assert_wait_deadline(event_t(&gDcvsWait), THREAD_UNINT, deadline);
         thread_block(THREAD_CONTINUE_NULL);
         const uint64_t busy = gpuDcvsBusyTicks(), t = mach_absolute_time();
@@ -914,9 +917,9 @@ static void gpuDcvsThread(void *, wait_result_t) {
         if (submitted != lastSubmitted) {
             if (lastSubmitT) {
                 absolutetime_to_nanoseconds(t - lastSubmitT, &sinceSubmit);
-                if (sinceSubmit >= 50ull * NSEC_PER_MSEC) {
+                if (sinceSubmit >= 40ull * NSEC_PER_MSEC) {
                     boostHz = 2ull * uint64_t(ihf_gpu_levels[cur].khz) * 1000;
-                    if (boostHz < 578000000ull) boostHz = 578000000ull;
+                    if (boostHz < 900000000ull) boostHz = 900000000ull;
                     boostUntil = t + boostTicks;
                 }
             }
@@ -925,26 +928,29 @@ static void gpuDcvsThread(void *, wait_result_t) {
         }
         const bool pending = int32_t(submitted - gRing.completedFence()) > 0;
         const bool active = busyNs > 0 || pending;
+        if (active && &iceland_gpu_activity_notify) {
+            iceland_gpu_activity_notify(static_cast<uint32_t>((busyNs * 100ull) / ns));
+        }
         const uint32_t top = topMax;
         uint64_t floor = t < boostUntil ? gpuDcvsLevelFor(boostHz, top) : minLevel;
         if (floor > top) floor = top;
         const uint64_t curHz = uint64_t(ihf_gpu_levels[cur].khz) * 1000;
         const uint64_t need = busyNs * curHz * 2 / ns;
-        runNs = busyNs * 100 >= ns * 95 ? runNs + ns : 0;
+        runNs = busyNs * 100 >= ns * 75 ? runNs + ns : 0;
         uint32_t want = cur;
-        if (busyNs * 100 > ns * 85 || runNs >= 50ull * NSEC_PER_MSEC) {
+        if (busyNs * 100 > ns * 60 || runNs >= 24ull * NSEC_PER_MSEC) {
             want = top;
         } else {
-            const uint32_t up = gpuDcvsLevelFor(need * 11 / 10, top);
+            const uint32_t up = gpuDcvsLevelFor(need * 12 / 10, top);
             if (up > cur) want = up;
             else if (active) {
-                if (cur > 1 && need * 10 <= uint64_t(ihf_gpu_levels[cur - 1].khz) * 1000 * 8) {
-                    if (++down >= 4 + hold) want = cur - 1;
+                if (cur > 1 && need * 10 <= uint64_t(ihf_gpu_levels[cur - 1].khz) * 1000 * 7) {
+                    if (++down >= 6 + hold) want = cur - 1;
                 } else down = 0;
             } else {
                 uint64_t idleNs = 0;
                 absolutetime_to_nanoseconds(t - idleSince, &idleNs);
-                if (idleNs >= 80ull * NSEC_PER_MSEC && cur != start && cur > minLevel) want = start > minLevel ? start : minLevel;
+                if (idleNs >= 160ull * NSEC_PER_MSEC && cur != start && cur > minLevel) want = start > minLevel ? start : minLevel;
             }
         }
         if (active) idleSince = t;
@@ -960,6 +966,105 @@ static void gpuDcvsStart() {
     if (!PE_parse_boot_argn("iceland-gpu-dcvs", &on, sizeof on) || on != 1) return;
     thread_t thread = nullptr;
     if (kernel_thread_start(gpuDcvsThread, nullptr, &thread) == KERN_SUCCESS) thread_deallocate(thread);
+}
+
+extern "C" {
+vm_offset_t ml_io_map_unmappable(vm_offset_t phys_addr, vm_size_t size, unsigned int flags);
+void ml_io_unmap(vm_offset_t addr, vm_size_t size);
+}
+
+static bool dramReadPage(uint64_t pa, uint32_t *out) {
+    const vm_offset_t page = ml_io_map_unmappable(static_cast<vm_offset_t>(pa), 0x1000, 0x7 /* VM_WIMG_IO */);
+    if (!page) return false;
+    const volatile uint32_t *p = reinterpret_cast<const volatile uint32_t *>(page);
+    for (unsigned i = 0; i < 1024; ++i) out[i] = p[i];
+    ml_io_unmap(page, 0x1000);
+    return true;
+}
+
+static bool gpuCopyPage(uint64_t src, uint64_t dst) {
+    uint32_t words[8] = {};
+    if (AdrenoPM4Type7(0x75, 5, &words[0]) != AdrenoPM4Success ||
+        AdrenoPM4Type7(0x12, 0, &words[6]) != AdrenoPM4Success) return false;
+    words[1] = 1024;
+    words[2] = uint32_t(src); words[3] = uint32_t(src >> 32);
+    words[4] = uint32_t(dst); words[5] = uint32_t(dst >> 32);
+    int waitRes = 0;
+    return ringFence(words, 7, waitRes, nullptr);
+}
+
+static void icelandCoherenceProbe(NativeAdrenoVm *vm) {
+    unsigned wanted = 1;
+    PE_parse_boot_argn("gpu-coherent", &wanted, sizeof wanted);
+    if (!wanted || !vm) {
+        native_adreno_io_coherent = 0;
+        native_adreno_owned_coherent = 0;
+        IOLog("iceland-gpu: IO-coherence skipped (gpu-coherent=%u)\n", wanted);
+        return;
+    }
+    constexpr uint64_t kIova = 0x18000000ULL;
+    constexpr size_t kBytes = 4 * 4096;
+    uint8_t *buf = static_cast<uint8_t *>(IOMallocAligned(kBytes, 4096));
+    NativeAdrenoMemory mem;
+    uint64_t handle = 0;
+    IOReturn st = buf ? mem.importTask(kernel_task, uint64_t(uintptr_t(buf)), kBytes, 40, kBytes) : kIOReturnNoMemory;
+    if (!st) st = vm->map(&mem, 0, kIova, 3, 1, 3, &handle);
+    uint64_t phys[4] = {};
+    for (size_t j = 0; !st && j < mem.spanCount(); ++j)
+        for (size_t at = 0; at < mem.spans()[j].bytes; at += 4096)
+            phys[(mem.spans()[j].offset + at) / 4096] = mem.spans()[j].physical + at;
+    static uint32_t words[1024];
+    unsigned dirtyLines = 0, readNew = 0, readOld = 0, writeCpu = 0, writeDram = 0, attempts = 0;
+    bool pass = false;
+    if (!st && phys[0] && phys[1] && phys[2] && phys[3]) {
+        volatile uint32_t *S = reinterpret_cast<volatile uint32_t *>(buf);
+        volatile uint32_t *D = S + 1024, *R = S + 2048, *T = S + 3072;
+        bool dirty = false;
+        for (unsigned a = 0; a < 8 && !st && !dirty; ++a) {
+            attempts = a + 1;
+            for (unsigned i = 0; i < 1024; ++i) { S[i] = 0x11110000u | i; D[i] = 0; R[i] = 0x33330000u | i; T[i] = 0x44440000u | i; }
+            st = NativeAdrenoMaintainOwnedPages(buf, kBytes, NativeAdrenoCleanInvalidate);
+            for (unsigned i = 0; i < 1024; ++i) S[i] = 0x22220000u | i;
+            __asm__ volatile("dsb sy" ::: "memory");
+            dirtyLines = 0;
+            if (!st && dramReadPage(phys[0], words))
+                for (unsigned i = 0; i < 1024; i += 16) dirtyLines += (words[i] == (0x11110000u | i));
+            dirty = (dirtyLines >= 48);
+        }
+        bool readOk = false;
+        if (!st && gpuCopyPage(kIova, kIova + 4096) && dramReadPage(phys[1], words)) {
+            for (unsigned i = 0; i < 1024; ++i) {
+                readNew += (words[i] == (0x22220000u | i));
+                readOld += (words[i] == (0x11110000u | i));
+            }
+            readOk = (readNew == 1024);
+        }
+        if (!st && readOk) {
+            st = NativeAdrenoMaintainOwnedPages(const_cast<uint32_t *>(T), 4096, NativeAdrenoClean);
+            uint32_t touch = 0;
+            for (unsigned i = 0; i < 1024; ++i) touch += T[i];
+            (void)touch;
+            __asm__ volatile("dsb sy" ::: "memory");
+            if (!st && gpuCopyPage(kIova + 8192, kIova + 12288)) {
+                for (unsigned i = 0; i < 1024; ++i) writeCpu += (T[i] == (0x33330000u | i));
+                if (dramReadPage(phys[3], words))
+                    for (unsigned i = 0; i < 1024; ++i) writeDram += (words[i] == (0x33330000u | i));
+            }
+        }
+        pass = (!st && readNew == 1024 && writeCpu == 1024 && writeDram == 1024);
+    }
+    if (handle) (void)vm->unmap(handle);
+    if (buf) (void)NativeAdrenoMaintainOwnedPages(buf, kBytes, NativeAdrenoCleanInvalidate);
+    (void)mem.release();
+    if (buf) IOFreeAligned(buf, kBytes);
+
+    native_adreno_io_coherent = pass ? 1u : 0u;
+    unsigned ownedWanted = 1;
+    PE_parse_boot_argn("gpu-owned-coherent", &ownedWanted, sizeof ownedWanted);
+    native_adreno_owned_coherent = (pass && ownedWanted) ? 1u : 0u;
+    IOLog("iceland-gpu: IO-coherence d=%u/64(a%u) r=%u/%u w=%u/%u st=0x%x -> io=%u owned=%u\n",
+          dirtyLines, attempts, readNew, readOld, writeCpu, writeDram, uint32_t(st),
+          uint32_t(native_adreno_io_coherent), uint32_t(native_adreno_owned_coherent));
 }
 
 void run10(unsigned mode) {
@@ -1030,7 +1135,7 @@ void run10(unsigned mode) {
     m.step = 6;
 
     NativeAdrenoVm *vm = NativeAdrenoGpuContextVm();
-    native_adreno_io_coherent = 0;
+    icelandCoherenceProbe(vm);
     unsigned flushImports = 0;
     PE_parse_boot_argn("iceland-gpu-flushall", &flushImports, sizeof flushImports);
     native_adreno_flush_imports = flushImports ? 1 : 0;

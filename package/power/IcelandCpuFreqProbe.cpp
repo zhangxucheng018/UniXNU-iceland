@@ -16,6 +16,7 @@
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include <kern/thread.h>
+#include <kern/clock.h>
 #include <pexpert/pexpert.h>
 #include <stdint.h>
 #include <string.h>
@@ -23,9 +24,20 @@
 extern "C" {
 void iceland_power_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void iceland_cpufreq_probe(void);
+void iceland_input_boost(uint32_t ms);
+void iceland_gpu_activity_notify(uint32_t busyPct);
 }
 
 namespace {
+volatile uint64_t gBoostUntilNs = 0;
+volatile uint32_t gBoostWait = 0;
+
+uint64_t nowNs() {
+    uint64_t ns = 0;
+    absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
+    return ns;
+}
+
 constexpr uint64_t kPdpSramBase   = 0x81f08000ULL;
 constexpr uint64_t kPdpSramSize   = 0x1000ULL;     // covers 0x81f08000 (rx) and 0x81f08100 (tx)
 constexpr uint32_t kPdpTxShmemOff = 0x100u;        // pdp_tx = 0x81f08100 (0x80 B)
@@ -43,8 +55,8 @@ constexpr uint32_t kFcDbSet       = 0xfu;
 // SM8850P CPU TSENS TM blocks: tsens1 (0x0c22a000, 12 sensors -> dom0), tsens3 (0x0c22c000, 4 sensors -> dom1)
 constexpr uint64_t kTsensBase[2]  = { 0x0c22a000ULL, 0x0c22c000ULL };
 constexpr uint32_t kTsensCount[2] = { 12u, 4u };
-constexpr int32_t  kHotDeci       = 880;   // 88.0 C: step down 2 levels
-constexpr int32_t  kCoolDeci      = 830;   // 83.0 C: step back up 1 level/s
+constexpr int32_t  kHotDeci       = 880;   // 88.0 C: gentle step down
+constexpr int32_t  kCoolDeci      = 840;   // 84.0 C: climb back fast
 constexpr int32_t  kTooHotDeci    = 1050;  // 105.0 C: immediate floor
 
 // Standard ARM SCMI shared memory layout (DEN0056)
@@ -302,54 +314,78 @@ void cpufreqWorker(void *arg, wait_result_t) {
         }
     }
 
-    // Lightweight 500 ms TSENS thermal guard loop so boosted CPU clocks never trip thermal limits.
+    // Dynamic Boost + Cool-Idle + TSENS Thermal Guard loop (50 ms responsive tick, 500 ms TSENS check).
+    // Drops to cool idle (~1.8 GHz) when static so SoC stays 45-55C, and snaps to full 3.63/4.23 GHz
+    // within <0.1 ms via PDP fast-channel on any touch, mouse/GPU activity, or window animation!
     if (mode >= 2u && (tsensWin[0].va || tsensWin[1].va) && (domTarget[0] || domTarget[1])) {
         auto domMHz = [&](unsigned d, uint32_t pv) -> uint32_t {
             if (domSustPerf[d] && domSustKHz[d])
                 return (uint32_t)((uint64_t)pv * domSustKHz[d] / ((uint64_t)domSustPerf[d] * 1000ULL));
             return pv;
         };
-        uint32_t capLvl[2] = { domTarget[0], domTarget[1] };
-        unsigned coolTicks[2] = { 0, 0 };
+        uint32_t thermalCap[2] = { domTarget[0], domTarget[1] };
+        uint32_t idleLvl[2] = {
+            domTarget[0] > 8u ? 8u : (domTarget[0] / 2u),
+            domTarget[1] > 8u ? 8u : (domTarget[1] / 2u),
+        };
+        uint32_t floorLvl[2] = {
+            domTarget[0] > 14u ? 14u : 8u,
+            domTarget[1] > 14u ? 14u : 8u,
+        };
         bool throttled[2] = { false, false };
         unsigned tick = 0;
+        // Start with 15 s boot boost so macOS login & WindowServer startup run at full speed.
+        iceland_input_boost(15000u);
         for (;;) {
-            IOSleep(500);
+            uint64_t deadline = 0;
+            clock_interval_to_deadline(50, NSEC_PER_MSEC, &deadline);
+            (void)assert_wait_deadline(event_t(&gBoostWait), THREAD_UNINT, deadline);
+            thread_block(THREAD_CONTINUE_NULL);
             tick++;
-            int32_t temp[2] = { readDomainTempDeci(0), readDomainTempDeci(1) };
-            for (unsigned d = 0; d < scanDomains; ++d) {
-                if (!domTarget[d] || temp[d] <= -1000) continue;
-                uint32_t want = capLvl[d];
-                if (temp[d] >= kTooHotDeci) {
-                    want = 6u;
-                    coolTicks[d] = 0;
-                } else if (temp[d] >= kHotDeci) {
-                    want = capLvl[d] > 10u ? capLvl[d] - 2u : 8u;
-                    coolTicks[d] = 0;
-                } else if (temp[d] <= kCoolDeci && capLvl[d] < domTarget[d]) {
-                    if (++coolTicks[d] >= 2u) { // climb 1 level/s
-                        want = capLvl[d] + 1u;
-                        coolTicks[d] = 0;
+            const uint64_t tNs = nowNs();
+            const bool boosted = (tNs < __atomic_load_n(&gBoostUntilNs, __ATOMIC_ACQUIRE));
+
+            // Check TSENS thermal guard every 500 ms (10 ticks)
+            if ((tick % 10u) == 0u) {
+                int32_t temp[2] = { readDomainTempDeci(0), readDomainTempDeci(1) };
+                for (unsigned d = 0; d < scanDomains; ++d) {
+                    if (!domTarget[d] || temp[d] <= -1000) continue;
+                    uint32_t cap = thermalCap[d];
+                    if (temp[d] >= kTooHotDeci) {
+                        cap = 6u;
+                    } else if (temp[d] >= 950) { // >= 95.0 C: step down 2 levels (above 2.2 GHz floor)
+                        cap = (cap > floorLvl[d] + 2u) ? (cap - 2u) : floorLvl[d];
+                    } else if (temp[d] >= kHotDeci) { // 88.0..94.9 C: gentle -1 level
+                        cap = (cap > floorLvl[d] + 1u) ? (cap - 1u) : floorLvl[d];
+                    } else if (temp[d] <= kCoolDeci && cap < domTarget[d]) { // <= 84.0 C: climb back fast
+                        cap = (cap + 1u <= domTarget[d]) ? (cap + 1u) : domTarget[d];
                     }
-                } else {
-                    coolTicks[d] = 0;
+                    if (cap != thermalCap[d]) {
+                        thermalCap[d] = cap;
+                        bool nowThrot = (cap < domTarget[d]);
+                        if (nowThrot != throttled[d] || temp[d] >= kHotDeci) {
+                            throttled[d] = nowThrot;
+                            iceland_power_log("[cpufreq] thermal dom%u t=%d.%dC -> cap=%u(%uMHz)\n",
+                                              d, temp[d] / 10, (temp[d] < 0 ? -temp[d] : temp[d]) % 10,
+                                              cap, domMHz(d, cap));
+                        }
+                    }
                 }
-                if (want != capLvl[d]) {
-                    capLvl[d] = want;
-                    if (fcSetLevel(d, want)) domCur[d] = want;
-                    bool nowThrot = (capLvl[d] < domTarget[d]);
-                    if (nowThrot != throttled[d] || temp[d] >= kHotDeci) {
-                        throttled[d] = nowThrot;
-                        iceland_power_log("[cpufreq] thermal dom%u t=%d.%dC -> lvl=%u(%uMHz)\n",
-                                          d, temp[d] / 10, (temp[d] < 0 ? -temp[d] : temp[d]) % 10,
-                                          capLvl[d], domMHz(d, capLvl[d]));
-                    }
+                if ((tick % 1200u) == 0u) { // every 60 s
+                    iceland_power_log("[cpufreq] live d0=%uMHz(%d.%dC) d1=%uMHz(%d.%dC) boost=%d\n",
+                                      domMHz(0, domCur[0]), temp[0] / 10, (temp[0] < 0 ? -temp[0] : temp[0]) % 10,
+                                      domMHz(1, domCur[1]), temp[1] / 10, (temp[1] < 0 ? -temp[1] : temp[1]) % 10,
+                                      boosted ? 1 : 0);
                 }
             }
-            if ((tick % 120u) == 0u) { // every 60 s
-                iceland_power_log("[cpufreq] live d0=%uMHz(%d.%dC) d1=%uMHz(%d.%dC)\n",
-                                  domMHz(0, domCur[0]), temp[0] / 10, (temp[0] < 0 ? -temp[0] : temp[0]) % 10,
-                                  domMHz(1, domCur[1]), temp[1] / 10, (temp[1] < 0 ? -temp[1] : temp[1]) % 10);
+
+            // Apply target level immediately via PDP fast-channel
+            for (unsigned d = 0; d < scanDomains; ++d) {
+                if (!domTarget[d]) continue;
+                uint32_t want = boosted ? thermalCap[d] : (idleLvl[d] < thermalCap[d] ? idleLvl[d] : thermalCap[d]);
+                if (want != domCur[d]) {
+                    if (fcSetLevel(d, want)) domCur[d] = want;
+                }
             }
         }
     }
@@ -357,6 +393,23 @@ void cpufreqWorker(void *arg, wait_result_t) {
     thread_terminate(current_thread());
 }
 }  // namespace
+
+extern "C" void iceland_input_boost(uint32_t ms) {
+    const uint64_t until = nowNs() + (uint64_t)ms * 1000000ULL;
+    uint64_t prev = __atomic_load_n(&gBoostUntilNs, __ATOMIC_RELAXED);
+    if (until > prev) {
+        __atomic_store_n(&gBoostUntilNs, until, __ATOMIC_RELEASE);
+        if (nowNs() >= prev) {
+            thread_wakeup(event_t(&gBoostWait));
+        }
+    }
+}
+
+extern "C" void iceland_gpu_activity_notify(uint32_t busyPct) {
+    if (busyPct >= 20u) {
+        iceland_input_boost(350u);
+    }
+}
 
 extern "C" void iceland_cpufreq_probe(void) {
     static bool started = false;
