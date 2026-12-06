@@ -35,6 +35,7 @@ def build_power_objects(
     wcn_o = power_out / 'IcelandWcnPower.o'
     bl_o = power_out / 'IcelandBacklight.o'
     bl_late = power_out / 'IcelandBacklight.late.o'
+    svooc_o = power_out / 'IcelandSuperVooc.o'
 
     compile_cpp(power_dir / 'IcelandPlatformPower.cpp', plat_o, inc_flags)
     compile_cpp(power_dir / 'IcelandCpuFreqProbe.cpp', cpufreq_o, inc_flags)
@@ -44,7 +45,8 @@ def build_power_objects(
     compile_cpp(power_dir / 'IcelandWcnPower.cpp', wcn_o, inc_flags)
     compile_cpp(power_dir / 'IcelandBacklight.cpp', bl_o, inc_flags)
     make_late(objcopy, bl_o, bl_late, 'IcelandBacklight.cpp')
+    compile_cpp(power_dir / 'IcelandSuperVooc.cpp', svooc_o, inc_flags)
 
-    objs = [plat_o, cpufreq_o, batt_late, btn_o, wcn_o, bl_late]
-    print(f'SUCCESS IcelandPower (PSCI+SCMI-CpuFreq+SOCCP-Battery+SPMI-Buttons+WCN-Pwr+KTZ8869-BL): {len(objs)} objects')
+    objs = [plat_o, cpufreq_o, batt_late, btn_o, wcn_o, bl_late, svooc_o]
+    print(f'SUCCESS IcelandPower (PSCI+SCMI-CpuFreq+SOCCP-Battery+SPMI-Buttons+WCN-Pwr+KTZ8869-BL+SC8547D-SVOOC): {len(objs)} objects')
     return objs

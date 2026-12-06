@@ -20,6 +20,8 @@ void iceland_cpufreq_probe(void);
 void iceland_battery_probe(void);
 void iceland_buttons_probe(void);
 void iceland_backlight_probe(void);
+void iceland_supervooc_probe(void);
+void iceland_supervooc_quiesce(void) __attribute__((weak_import));
 void iceland_power_probe(void);
 }
 
@@ -63,6 +65,7 @@ int icelandHaltRestart(unsigned type) {
     case kPEHaltCPU:
     case kPEUPSDelayHaltCPU:
         if (!gOffAvail) return -1;
+        if (iceland_supervooc_quiesce) iceland_supervooc_quiesce();
         if (iceland_wifi_pcie_quiesce) iceland_wifi_pcie_quiesce();
         flushStorageBeforePowerTransition("xnu-poweroff");
         (void)psciCall(kPsciSystemOff, 0);
@@ -72,14 +75,17 @@ int icelandHaltRestart(unsigned type) {
     case kPEPanicRestartCPU:
     case kPEPanicRestartCPUNoCallouts:
         if (!gResetAvail) return -1;
+        if (iceland_supervooc_quiesce) iceland_supervooc_quiesce();
         if (iceland_wifi_pcie_quiesce) iceland_wifi_pcie_quiesce();
         flushStorageBeforePowerTransition("xnu-restart");
         (void)psciCall(kPsciSystemReset, 0);
         iceland_power_log("[power] PSCI SYSTEM_RESET returned unexpectedly\n");
         return -1;
+    case kPEPanicBegin:
+        if (iceland_supervooc_quiesce) iceland_supervooc_quiesce();
+        return 0;
     case kPEPanicSync:
     case kPEPagingOff:
-    case kPEPanicBegin:
     case kPEPanicEnd:
     case kPEPanicDiagnosticsDone:
     case kPEPanicDiagnosticsInProgress:
@@ -140,4 +146,5 @@ extern "C" void iceland_power_probe(void) {
     iceland_battery_probe();
     iceland_buttons_probe();
     iceland_backlight_probe();
+    iceland_supervooc_probe();
 }

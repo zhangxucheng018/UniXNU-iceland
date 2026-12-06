@@ -34,6 +34,26 @@ uint32_t qcom_ucsi_receive(const uint8_t *data, uint32_t len, uint8_t *out) __at
 uint32_t qcom_ucsi_tick(uint8_t *out) __attribute__((weak_import));
 bool qcom_ucsi_polling(void) __attribute__((weak_import));
 void qcom_dwc3_vbus(int online) __attribute__((weak_import));
+
+struct IcelandSuperVoocTelemetry {
+    uint8_t  probed;
+    uint8_t  master_ok;
+    uint8_t  slave_ok;
+    uint8_t  master_id;
+    uint8_t  slave_id;
+    uint8_t  master_r07;
+    uint8_t  slave_r07;
+    uint8_t  vooc_ctrl;
+    uint8_t  vooc_int;
+    uint8_t  active_mode;
+    int32_t  vbus_mv;
+    int32_t  vbat_mv;
+    int32_t  vac_mv;
+    int32_t  vout_mv;
+    int32_t  ibus_ma;
+    int32_t  slave_ibus_ma;
+};
+int iceland_supervooc_get_telemetry(IcelandSuperVoocTelemetry *out) __attribute__((weak_import));
 }
 
 namespace {
@@ -402,6 +422,11 @@ void bmSnapshot(const IcelandBattmgr *b, BatterySnapshot *s) {
     s->raw_mah = has(BmChargeCounter) ? (val(BmChargeCounter) / 1000) : 0;
     s->full_mah = has(BmFull) ? (val(BmFull) / 1000) : 0;
     s->design_mah = has(BmDesign) ? (val(BmDesign) / 1000) : 0;
+    // OPD2513 uses an external Oplus fuel gauge; SOCCP BATTMGR often reports 0 for Full/Design,
+    // which makes macOS Battery Health compute 0%. Fall back to OPD2513 rated 12140 mAh (100% health).
+    if (s->design_mah < 5000 || s->design_mah > 20000) s->design_mah = 12140;
+    if (s->full_mah < 5000 || s->full_mah > 20000) s->full_mah = s->design_mah;
+    if (s->raw_mah <= 0 && s->percent > 0) s->raw_mah = (s->full_mah * s->percent) / 100;
     s->cycles = has(BmCycles) ? val(BmCycles) : 0;
     s->time_to_empty_min = (has(BmTimeToEmpty) && val(BmTimeToEmpty) > 0 && val(BmTimeToEmpty) < 100 * 3600)
         ? (val(BmTimeToEmpty) / 60) : -1;
@@ -487,6 +512,7 @@ public:
             setNum("NominalChargeCapacity", s.full_mah);
         }
         if (s.design_mah > 0) setNum("DesignCapacity", s.design_mah);
+        setNum("PermanentFailureStatus", 0);
 
         OSDictionary *adapter = OSDictionary::withCapacity(5);
         if (adapter) {
@@ -504,6 +530,19 @@ public:
             if (k) setPSProperty(k, adapter);
             OSSafeReleaseNULL(k);
             adapter->release();
+        }
+
+        if (iceland_supervooc_get_telemetry) {
+            IcelandSuperVoocTelemetry sv = {};
+            if (iceland_supervooc_get_telemetry(&sv) == 0) {
+                setNum("SuperVOOCMasterId", sv.master_id);
+                setNum("SuperVOOCSlaveId", sv.slave_id);
+                setNum("SuperVOOCVbusMv", sv.vbus_mv);
+                setNum("SuperVOOCVbatMv", sv.vbat_mv);
+                setNum("SuperVOOCVacMv", sv.vac_mv);
+                setNum("SuperVOOCIbusMa", sv.ibus_ma + sv.slave_ibus_ma);
+                setNum("SuperVOOCMode", sv.active_mode);
+            }
         }
 
         if (!published) {

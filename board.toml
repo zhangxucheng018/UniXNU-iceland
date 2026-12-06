@@ -92,6 +92,7 @@ OPD2513_WDT_SELFTEST = "1"
 
 [adt.product.string]
 "artwork-display-gamut" = "sRGB"
+"product-soc-name" = "Qualcomm Snapdragon 8 Elite Gen 5"
 
 [adt.defaults.u32]
 sleep-disabled = 1
