@@ -12,6 +12,7 @@
 #include <IOKit/IOPlatformExpert.h>
 #include <IOKit/pwr_mgt/IOPM.h>
 #include <IOKit/pwr_mgt/IOPMPowerSource.h>
+#include <libkern/c++/OSArray.h>
 #include <libkern/c++/OSBoolean.h>
 #include <libkern/c++/OSDictionary.h>
 #include <libkern/c++/OSNumber.h>
@@ -79,6 +80,10 @@ constexpr uint32_t kBattmgrOpNotify    = 0x07u;
 constexpr uint32_t kBattmgrOpBattGet   = 0x30u;
 constexpr uint32_t kBattmgrOpUsbGet    = 0x32u;
 constexpr uint32_t kBattmgrOpUsbSet    = 0x33u;
+// Verified from OPD2513 oplus_chg_v2.ko (battery_chg_probe:1d550c, oplus_chg_8350_set_pd_config/set_fcc):
+constexpr uint32_t kBattmgrOpOemSet    = 0x300u;
+constexpr uint32_t kOemPropFcc         = 0x42u; // Fast Charge Current (uA)
+constexpr uint32_t kOemPropPdVolt      = 0x47u; // USB-PD fixed PDO voltage request (mV: 5000/9000/12000)
 constexpr uint32_t kBattmgrReqBytes    = 24u;
 constexpr uint32_t kBattmgrEnableBytes = 28u;
 constexpr uint8_t  kNoCycle            = 0xffu;
@@ -175,6 +180,9 @@ struct IcelandBattmgr {
     int32_t limit_port;
     uint32_t limit_due, limit_in_flight, limit_tries, limit_sets;
     int32_t limit_result;
+    uint32_t pd_due, pd_tries;
+    uint32_t fcc_due, fcc_tries;
+    uint32_t oem_in_flight_prop, oem_in_flight_val, oem_sets;
 };
 
 inline void put32(uint8_t *p, uint32_t v) {
@@ -264,19 +272,35 @@ void bmCheckLimit(IcelandBattmgr *b) {
     if (!online) {
         b->limit_port = -1;
         b->limit_tries = 0;
+        b->pd_tries = 0;
+        b->fcc_tries = 0;
         return;
     }
     const int port = bmEffectivePort(b);
     if (port != b->limit_port) {
         b->limit_port = port;
         b->limit_tries = 0;
+        b->pd_tries = 0;
+        b->fcc_tries = 0;
     }
     const uint32_t want = bmWantedLimitUa(b, port);
-    if (!want || b->limit_tries >= 3u) return;
-    if (((b->valid >> BmUsbInputLimit) & 1u) && b->value[BmUsbInputLimit] >= (int32_t)want - 100000) {
-        return;
+    if (want && b->limit_tries < 3u) {
+        if (!(((b->valid >> BmUsbInputLimit) & 1u) && b->value[BmUsbInputLimit] >= (int32_t)want - 100000)) {
+            b->limit_due = want;
+        }
     }
-    b->limit_due = want;
+    // For USB-PD / PPS adapters (including OnePlus 67W charger's PD 9V/3A = 27W profile),
+    // request 9000 mV fixed PDO + 5000 mA FCC via SOCCP OEM opcode 0x300 so charging easily
+    // outpaces 13.2" 120Hz display + SoC power draw.
+    if (port == 6 || port == 7 || port == 8) {
+        const int32_t vbusMv = ((b->valid >> BmUsbVoltage) & 1u) ? (b->value[BmUsbVoltage] / 1000) : 0;
+        if (vbusMv < 7500 && b->pd_tries < 3u) {
+            b->pd_due = 9000u;
+        }
+        if (b->fcc_tries < 2u) {
+            b->fcc_due = 5000000u;
+        }
+    }
 }
 
 int bmFinish(IcelandBattmgr *b) {
@@ -299,7 +323,7 @@ void bmAdvance(IcelandBattmgr *b) {
 }
 
 uint32_t bmNext(IcelandBattmgr *b, uint8_t out[kBattmgrReqBytes]) {
-    if (b->in_flight || b->limit_in_flight) return 0;
+    if (b->in_flight || b->limit_in_flight || b->oem_in_flight_prop) return 0;
     if (b->limit_due) {
         putHeader(out, kBattmgrOpUsbSet);
         put32(out + 12, 0u);
@@ -308,6 +332,28 @@ uint32_t bmNext(IcelandBattmgr *b, uint8_t out[kBattmgrReqBytes]) {
         b->limit_in_flight = b->limit_due;
         b->limit_due = 0;
         b->limit_tries++;
+        return kBattmgrReqBytes;
+    }
+    if (b->pd_due) {
+        putHeader(out, kBattmgrOpOemSet);
+        put32(out + 12, 0u);
+        put32(out + 16, kOemPropPdVolt);
+        put32(out + 20, b->pd_due);
+        b->oem_in_flight_prop = kOemPropPdVolt;
+        b->oem_in_flight_val = b->pd_due;
+        b->pd_due = 0;
+        b->pd_tries++;
+        return kBattmgrReqBytes;
+    }
+    if (b->fcc_due) {
+        putHeader(out, kBattmgrOpOemSet);
+        put32(out + 12, 0u);
+        put32(out + 16, kOemPropFcc);
+        put32(out + 20, b->fcc_due);
+        b->oem_in_flight_prop = kOemPropFcc;
+        b->oem_in_flight_val = b->fcc_due;
+        b->fcc_due = 0;
+        b->fcc_tries++;
         return kBattmgrReqBytes;
     }
     if (b->cursor == kNoCycle || b->cursor >= BmFields) return 0;
@@ -323,6 +369,14 @@ void bmTimeout(IcelandBattmgr *b) {
     if (b->limit_in_flight) {
         b->limit_in_flight = 0;
         b->limit_result = -60;
+        b->timeouts++;
+        return;
+    }
+    if (b->oem_in_flight_prop) {
+        iceland_power_log("[battery] SOCCP OEM set prop=0x%x val=%u timeout\n",
+                          b->oem_in_flight_prop, b->oem_in_flight_val);
+        b->oem_in_flight_prop = 0;
+        b->oem_in_flight_val = 0;
         b->timeouts++;
         return;
     }
@@ -345,6 +399,20 @@ int bmReceive(IcelandBattmgr *b, const uint8_t *data, uint32_t length) {
     }
     if (type != kBattmgrTypeReq) { b->ignored++; return BmIgnored; }
     if (opcode == kBattmgrOpEnable) { b->enabled = 1; return BmEnabled; }
+    if (opcode == kBattmgrOpOemSet) {
+        if (!b->oem_in_flight_prop || length < 16u) {
+            b->ignored++;
+            return BmIgnored;
+        }
+        const int32_t rc = (length >= 24u) ? (int32_t)le32(data + 20) : (int32_t)le32(data + 12);
+        iceland_power_log("[battery] SOCCP OEM set prop=0x%x val=%u rc=%d\n",
+                          b->oem_in_flight_prop, b->oem_in_flight_val, rc);
+        if (rc == 0) b->oem_sets++;
+        b->oem_in_flight_prop = 0;
+        b->oem_in_flight_val = 0;
+        bmRefresh(b, 0);
+        return BmAnswer;
+    }
     if (opcode == kBattmgrOpUsbSet) {
         if (!b->limit_in_flight || length < 24u || le32(data + 12) != 5u) {
             b->ignored++;
@@ -468,8 +536,8 @@ inline void wr32(const Win &w, uint64_t off, uint32_t v) {
 }
 }  // namespace
 
-class IcelandBattery : public IOPMPowerSource {
-    OSDeclareDefaultStructors(IcelandBattery)
+class AppleSmartBattery : public IOPMPowerSource {
+    OSDeclareDefaultStructors(AppleSmartBattery)
     bool published = false;
 
     void setNum(const char *key, int64_t value) {
@@ -509,14 +577,16 @@ public:
         const unsigned fullMah = (unsigned)(s.full_mah > 0 ? s.full_mah : 12140);
         const unsigned designMah = (unsigned)(s.design_mah > 0 ? s.design_mah : fullMah);
         const unsigned curMah = (unsigned)(((uint64_t)fullMah * pct + 50u) / 100u);
-        // Keep CurrentCapacity, MaxCapacity, and DesignCapacity in matching mAh units so
-        // powerd computes both SOC (curMah/fullMah = pct%) and Health (fullMah/designMah = 100%).
-        setCurrentCapacity(curMah);
-        setMaxCapacity(fullMah);
-        setVoltage((unsigned)(s.voltage_mv > 0 ? s.voltage_mv : 0));
+        const unsigned vmv = (unsigned)(s.voltage_mv > 0 ? s.voltage_mv : 3800);
+        // Apple Silicon AppleSmartBattery contract: CurrentCapacity/MaxCapacity in %,
+        // NominalChargeCapacity/AppleRawMaxCapacity/DesignCapacity in mAh, plus BatteryData.
+        setCurrentCapacity(pct);
+        setMaxCapacity(100);
+        setVoltage(vmv);
         setAmperage(s.current_ma);
         setNum("InstantAmperage", s.current_ma);
-        if (s.cycles > 0) setCycleCount((unsigned)s.cycles);
+        const unsigned cyc = (unsigned)(s.cycles > 0 ? s.cycles : 1);
+        setCycleCount(cyc);
         setNum("DesignCycleCount9C", 1000);
         setTimeRemaining(s.charging ? (s.time_to_full_min >= 0 ? s.time_to_full_min : 0xffff)
                                     : (s.time_to_empty_min >= 0 ? s.time_to_empty_min : 0xffff));
@@ -527,7 +597,38 @@ public:
         setNum("DesignCapacity", designMah);
         setNum("PermanentFailureStatus", 0);
         setNum("MaximumCapacityPercent", 100);
+        setNum("AvgTimeToEmpty", s.time_to_empty_min >= 0 ? s.time_to_empty_min : 65535);
+        setNum("AvgTimeToFull", s.time_to_full_min >= 0 ? s.time_to_full_min : 65535);
         setStr("BatteryHealth", "Good");
+        setStr("Serial", "OPD2513BATT0001");
+        setStr("DeviceName", "OPD2513-12140");
+
+        OSDictionary *bdata = OSDictionary::withCapacity(8);
+        if (bdata) {
+            auto putN = [&](const char *k, uint64_t v) {
+                if (OSNumber *n = OSNumber::withNumber(v, 32)) { bdata->setObject(k, n); n->release(); }
+            };
+            putN("DesignCapacity", designMah);
+            putN("CycleCount", cyc);
+            putN("StateOfCharge", pct);
+            putN("Voltage", vmv);
+            putN("ManufactureDate", 0x5b61u);
+            putN("Flags", 0u);
+            if (OSArray *qmax = OSArray::withCapacity(1)) {
+                if (OSNumber *n = OSNumber::withNumber(designMah, 32)) { qmax->setObject(n); n->release(); }
+                bdata->setObject("Qmax", qmax);
+                qmax->release();
+            }
+            if (OSArray *cells = OSArray::withCapacity(1)) {
+                if (OSNumber *n = OSNumber::withNumber(vmv, 32)) { cells->setObject(n); n->release(); }
+                bdata->setObject("CellVoltage", cells);
+                cells->release();
+            }
+            const OSSymbol *bk = OSSymbol::withCString("BatteryData");
+            if (bk) setPSProperty(bk, bdata);
+            OSSafeReleaseNULL(bk);
+            bdata->release();
+        }
 
         OSDictionary *adapter = OSDictionary::withCapacity(5);
         if (adapter) {
@@ -568,7 +669,7 @@ public:
     }
 };
 
-OSDefineMetaClassAndStructors(IcelandBattery, IOPMPowerSource)
+OSDefineMetaClassAndStructors(AppleSmartBattery, IOPMPowerSource)
 
 namespace {
 
@@ -580,7 +681,7 @@ struct BattWorkerCtx {
     QcomGlinkChannel *ch = nullptr;
     uint8_t *storage = nullptr;
     IcelandBattmgr bm;
-    IcelandBattery *svc = nullptr;
+    AppleSmartBattery *svc = nullptr;
     bool chUp = false;
     bool livePublished = false;
     uint64_t lastReqMs = 0;
@@ -709,9 +810,9 @@ void batteryWorker(void *arg, wait_result_t) {
     bmInit(&c->bm);
 
     if (mode >= 2u) {
-        c->svc = OSTypeAlloc(IcelandBattery);
+        c->svc = OSTypeAlloc(AppleSmartBattery);
         if (!c->svc || !c->svc->init() || !c->svc->attach(IOService::getPlatform())) {
-            iceland_power_log("[battery] IcelandBattery IOPMPowerSource attach failed\n");
+            iceland_power_log("[battery] AppleSmartBattery IOPMPowerSource attach failed\n");
             if (c->svc) c->svc->release();
             c->svc = nullptr;
         }
@@ -786,10 +887,10 @@ void batteryWorker(void *arg, wait_result_t) {
                         trySendUcsi(c);
                     }
                 }
-                if ((c->bm.in_flight || c->bm.limit_in_flight) && (now - c->lastReqMs) >= 400ULL) {
+                if ((c->bm.in_flight || c->bm.limit_in_flight || c->bm.oem_in_flight_prop) && (now - c->lastReqMs) >= 400ULL) {
                     bmTimeout(&c->bm);
                 }
-                if (!c->bm.in_flight && !c->bm.limit_in_flight) {
+                if (!c->bm.in_flight && !c->bm.limit_in_flight && !c->bm.oem_in_flight_prop) {
                     uint8_t req[kBattmgrReqBytes];
                     uint32_t n = bmNext(&c->bm, req);
                     if (n) {
@@ -841,6 +942,7 @@ void batteryWorker(void *arg, wait_result_t) {
         }
 
         const bool busy = !c->chUp || c->bm.in_flight || (c->bm.limit_in_flight != 0u) ||
+                          (c->bm.oem_in_flight_prop != 0u) ||
                           (c->bm.cursor != kNoCycle) || (c->ucsiTxLen != 0u) ||
                           (&qcom_ucsi_polling && qcom_ucsi_polling()) ||
                           (mode >= 2u && !c->livePublished && !fallbackPublished);
