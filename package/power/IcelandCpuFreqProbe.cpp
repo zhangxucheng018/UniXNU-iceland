@@ -325,28 +325,31 @@ void cpufreqWorker(void *arg, wait_result_t) {
         };
         uint32_t thermalCap[2] = { domTarget[0], domTarget[1] };
         uint32_t idleLvl[2] = {
-            domTarget[0] > 8u ? 8u : (domTarget[0] / 2u),
-            domTarget[1] > 8u ? 8u : (domTarget[1] / 2u),
+            domTarget[0] > 3u ? 3u : 1u,
+            domTarget[1] > 2u ? 2u : 1u,
         };
         uint32_t floorLvl[2] = {
             domTarget[0] > 14u ? 14u : 8u,
             domTarget[1] > 14u ? 14u : 8u,
         };
         bool throttled[2] = { false, false };
-        unsigned tick = 0;
+        uint64_t lastTsensNs = 0;
+        uint64_t lastLogNs = 0;
         // Start with 15 s boot boost so macOS login & WindowServer startup run at full speed.
         iceland_input_boost(15000u);
         for (;;) {
+            const bool atIdle = (nowNs() >= __atomic_load_n(&gBoostUntilNs, __ATOMIC_ACQUIRE)) &&
+                                (domCur[0] <= idleLvl[0]) && (domCur[1] <= idleLvl[1]);
             uint64_t deadline = 0;
-            clock_interval_to_deadline(50, NSEC_PER_MSEC, &deadline);
+            clock_interval_to_deadline(atIdle ? 250 : 50, NSEC_PER_MSEC, &deadline);
             (void)assert_wait_deadline(event_t(&gBoostWait), THREAD_UNINT, deadline);
             thread_block(THREAD_CONTINUE_NULL);
-            tick++;
             const uint64_t tNs = nowNs();
             const bool boosted = (tNs < __atomic_load_n(&gBoostUntilNs, __ATOMIC_ACQUIRE));
 
-            // Check TSENS thermal guard every 500 ms (10 ticks)
-            if ((tick % 10u) == 0u) {
+            // Check TSENS thermal guard every 500 ms
+            if ((tNs - lastTsensNs) >= 500000000ULL) {
+                lastTsensNs = tNs;
                 int32_t temp[2] = { readDomainTempDeci(0), readDomainTempDeci(1) };
                 for (unsigned d = 0; d < scanDomains; ++d) {
                     if (!domTarget[d] || temp[d] <= -1000) continue;
@@ -371,7 +374,8 @@ void cpufreqWorker(void *arg, wait_result_t) {
                         }
                     }
                 }
-                if ((tick % 1200u) == 0u) { // every 60 s
+                if ((tNs - lastLogNs) >= 60000000000ULL) { // every 60 s
+                    lastLogNs = tNs;
                     iceland_power_log("[cpufreq] live d0=%uMHz(%d.%dC) d1=%uMHz(%d.%dC) boost=%d\n",
                                       domMHz(0, domCur[0]), temp[0] / 10, (temp[0] < 0 ? -temp[0] : temp[0]) % 10,
                                       domMHz(1, domCur[1]), temp[1] / 10, (temp[1] < 0 ? -temp[1] : temp[1]) % 10,

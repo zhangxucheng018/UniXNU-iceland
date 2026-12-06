@@ -419,7 +419,10 @@ void batteryWorker(void *arg, wait_result_t) {
                               c->chUp ? 1 : 0, c->rxPackets);
         }
 
-        IOSleep(10);
+        const bool busy = !c->chUp || c->bm.in_flight || (c->ucsiTxLen != 0u) ||
+                          (&qcom_ucsi_polling && qcom_ucsi_polling()) ||
+                          (mode >= 2u && !c->livePublished && !fallbackPublished);
+        IOSleep(busy ? 10 : 250);
     }
 }
 }  // namespace

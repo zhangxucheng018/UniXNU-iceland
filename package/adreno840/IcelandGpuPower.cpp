@@ -866,9 +866,12 @@ static uint64_t gpuDcvsBusyTicks() {
     return uint64_t(hi2) << 32 | lo;
 }
 static bool gpuDcvsVote(uint32_t level) {
-    // Always keep DDR/NOC bandwidth at bw=11 so LPDDR5X, UFS, PCIe, verbose console scroll, and 120Hz GOP
-    // stay at 100% full speed while GX GPU core clock scales dynamically (342..1200 MHz) to save power!
-    uint32_t vote[3] = {1, level, 11};
+    // Scale LPDDR5X/NOC bandwidth with GPU performance level while keeping a safe floor (bw >= 4)
+    // so 3392x2400@120Hz DPU scanout, UFS, and PCIe never underrun while idle power drops sharply.
+    uint32_t bw = (level < IHF_GPU_LEVELS) ? ihf_gpu_levels[level].bw : 11u;
+    if (bw < 4u) bw = 4u;
+    if (bw > 11u) bw = 11u;
+    uint32_t vote[3] = {1, level, bw};
     return exchange(4, IHF_MSG_GX_BW_PERF_VOTE, vote, 3);
 }
 static uint32_t gpuDcvsLevelFor(uint64_t hz, uint32_t top) {
@@ -900,9 +903,10 @@ static void gpuDcvsThread(void *, wait_result_t) {
     uint32_t down = 0, hold = 0;
     uint32_t lastSubmitted = gRing.lastSubmitted();
     uint64_t lastSubmitT = 0;
+    bool isIdleFloor = false;
     for (;;) {
         uint64_t deadline;
-        clock_interval_to_deadline(8, NSEC_PER_MSEC, &deadline);
+        clock_interval_to_deadline(isIdleFloor ? 40 : 8, NSEC_PER_MSEC, &deadline);
         (void)assert_wait_deadline(event_t(&gDcvsWait), THREAD_UNINT, deadline);
         thread_block(THREAD_CONTINUE_NULL);
         const uint64_t busy = gpuDcvsBusyTicks(), t = mach_absolute_time();
@@ -950,7 +954,7 @@ static void gpuDcvsThread(void *, wait_result_t) {
             } else {
                 uint64_t idleNs = 0;
                 absolutetime_to_nanoseconds(t - idleSince, &idleNs);
-                if (idleNs >= 160ull * NSEC_PER_MSEC && cur != start && cur > minLevel) want = start > minLevel ? start : minLevel;
+                if (idleNs >= 160ull * NSEC_PER_MSEC && cur > minLevel) want = minLevel;
             }
         }
         if (active) idleSince = t;
@@ -959,6 +963,7 @@ static void gpuDcvsThread(void *, wait_result_t) {
             if (gpuDcvsVote(want)) { hold = want > cur ? 1 : 0; cur = want; gDcvsLevel = cur; gDcvsChanges++; }
             down = 0;
         }
+        isIdleFloor = (!active && cur == minLevel && t >= boostUntil);
     }
 }
 static void gpuDcvsStart() {

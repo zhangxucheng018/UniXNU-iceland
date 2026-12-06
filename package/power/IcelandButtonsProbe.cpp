@@ -211,7 +211,7 @@ void buttonsWorker(void *, wait_result_t) {
                               (mask & kReportVolumeUp) ? 1u : 0u,
                               (mask & kReportVolumeDown) ? 1u : 0u);
         }
-        IOSleep(25);
+        IOSleep(50);
     }
 }
 }  // namespace
