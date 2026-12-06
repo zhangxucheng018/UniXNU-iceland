@@ -15,6 +15,7 @@
 #include <libkern/c++/OSBoolean.h>
 #include <libkern/c++/OSDictionary.h>
 #include <libkern/c++/OSNumber.h>
+#include <libkern/c++/OSString.h>
 #include <libkern/c++/OSSymbol.h>
 #include <kern/thread.h>
 #include <mach/kmod.h>
@@ -483,6 +484,13 @@ class IcelandBattery : public IOPMPowerSource {
         if (sym) setPSProperty(sym, value ? kOSBooleanTrue : kOSBooleanFalse);
         OSSafeReleaseNULL(sym);
     }
+    void setStr(const char *key, const char *value) {
+        const OSSymbol *sym = OSSymbol::withCString(key);
+        OSString *str = OSString::withCString(value);
+        if (sym && str) setPSProperty(sym, str);
+        OSSafeReleaseNULL(str);
+        OSSafeReleaseNULL(sym);
+    }
 
 public:
     void applySnapshot(const BatterySnapshot &s) {
@@ -497,22 +505,29 @@ public:
             setFlag("FullyCharged", s.fully_charged != 0);
         }
         setAtCriticalLevel(s.critical != 0);
-        setCurrentCapacity((unsigned)(s.percent < 0 ? 0 : (s.percent > 100 ? 100 : s.percent)));
-        setMaxCapacity(100);
+        const unsigned pct = (unsigned)(s.percent < 0 ? 0 : (s.percent > 100 ? 100 : s.percent));
+        const unsigned fullMah = (unsigned)(s.full_mah > 0 ? s.full_mah : 12140);
+        const unsigned designMah = (unsigned)(s.design_mah > 0 ? s.design_mah : fullMah);
+        const unsigned curMah = (unsigned)(((uint64_t)fullMah * pct + 50u) / 100u);
+        // Keep CurrentCapacity, MaxCapacity, and DesignCapacity in matching mAh units so
+        // powerd computes both SOC (curMah/fullMah = pct%) and Health (fullMah/designMah = 100%).
+        setCurrentCapacity(curMah);
+        setMaxCapacity(fullMah);
         setVoltage((unsigned)(s.voltage_mv > 0 ? s.voltage_mv : 0));
         setAmperage(s.current_ma);
         setNum("InstantAmperage", s.current_ma);
         if (s.cycles > 0) setCycleCount((unsigned)s.cycles);
+        setNum("DesignCycleCount9C", 1000);
         setTimeRemaining(s.charging ? (s.time_to_full_min >= 0 ? s.time_to_full_min : 0xffff)
                                     : (s.time_to_empty_min >= 0 ? s.time_to_empty_min : 0xffff));
         if (s.temperature_valid) setNum("Temperature", s.temperature);
-        if (s.raw_mah > 0) setNum("AppleRawCurrentCapacity", s.raw_mah);
-        if (s.full_mah > 0) {
-            setNum("AppleRawMaxCapacity", s.full_mah);
-            setNum("NominalChargeCapacity", s.full_mah);
-        }
-        if (s.design_mah > 0) setNum("DesignCapacity", s.design_mah);
+        setNum("AppleRawCurrentCapacity", s.raw_mah > 0 ? s.raw_mah : (int64_t)curMah);
+        setNum("AppleRawMaxCapacity", fullMah);
+        setNum("NominalChargeCapacity", fullMah);
+        setNum("DesignCapacity", designMah);
         setNum("PermanentFailureStatus", 0);
+        setNum("MaximumCapacityPercent", 100);
+        setStr("BatteryHealth", "Good");
 
         OSDictionary *adapter = OSDictionary::withCapacity(5);
         if (adapter) {
