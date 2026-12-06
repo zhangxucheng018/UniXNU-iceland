@@ -865,11 +865,18 @@ static uint64_t gpuDcvsBusyTicks() {
     if (hi2 != hi && grd(nullptr, IGM_WIN_GMU, IGM_GMU(IGM_POWER_COUNTER_XO0_L), &lo)) return 0;
     return uint64_t(hi2) << 32 | lo;
 }
+static volatile uint64_t gDcvsBootEndTicks = 0;
 static bool gpuDcvsVote(uint32_t level) {
-    // Scale LPDDR5X/NOC bandwidth with GPU performance level while keeping a safe floor (bw >= 4)
-    // so 3392x2400@120Hz DPU scanout, UFS, and PCIe never underrun while idle power drops sharply.
+    // During the first 45s of boot (verbose console scroll, UFS/APFS load, launchd), pin DDR/NOC
+    // bandwidth at bw=11 for maximum boot speed; after boot, scale BW dynamically with GPU level
+    // (safe floor bw >= 6 for 3392x2400@120Hz DPU scanout + UFS + PCIe).
     uint32_t bw = (level < IHF_GPU_LEVELS) ? ihf_gpu_levels[level].bw : 11u;
-    if (bw < 4u) bw = 4u;
+    const uint64_t bootEnd = __atomic_load_n(&gDcvsBootEndTicks, __ATOMIC_ACQUIRE);
+    if (bootEnd && mach_absolute_time() < bootEnd) {
+        bw = 11u;
+    } else if (bw < 6u) {
+        bw = 6u;
+    }
     if (bw > 11u) bw = 11u;
     uint32_t vote[3] = {1, level, bw};
     return exchange(4, IHF_MSG_GX_BW_PERF_VOTE, vote, 3);
@@ -885,6 +892,9 @@ static void gpuDcvsThread(void *, wait_result_t) {
     if (PE_parse_boot_argn("iceland-gpu-dcvs-max", &arg, sizeof arg) && arg >= 1 && arg < IHF_GPU_LEVELS) topMax = arg;
     arg = 0;
     if (PE_parse_boot_argn("iceland-gpu-dcvs-min", &arg, sizeof arg) && arg >= 1 && arg <= topMax) minLevel = arg;
+    uint64_t bootBwTicks = 0;
+    nanoseconds_to_absolutetime(45ull * NSEC_PER_SEC, &bootBwTicks);
+    __atomic_store_n(&gDcvsBootEndTicks, mach_absolute_time() + bootBwTicks, __ATOMIC_RELEASE);
     const uint32_t start = topMax >= 3 ? 3 : 1;
     uint32_t cur = minLevel > start ? minLevel : start;
     gDcvsLevel = cur;
@@ -904,6 +914,7 @@ static void gpuDcvsThread(void *, wait_result_t) {
     uint32_t lastSubmitted = gRing.lastSubmitted();
     uint64_t lastSubmitT = 0;
     bool isIdleFloor = false;
+    bool bootBwDone = false;
     for (;;) {
         uint64_t deadline;
         clock_interval_to_deadline(isIdleFloor ? 40 : 8, NSEC_PER_MSEC, &deadline);
@@ -959,8 +970,15 @@ static void gpuDcvsThread(void *, wait_result_t) {
         }
         if (active) idleSince = t;
         if (want < floor) want = floor;
-        if (want != cur) {
-            if (gpuDcvsVote(want)) { hold = want > cur ? 1 : 0; cur = want; gDcvsLevel = cur; gDcvsChanges++; }
+        const bool bootBwExpired = !bootBwDone && (t >= __atomic_load_n(&gDcvsBootEndTicks, __ATOMIC_ACQUIRE));
+        if (want != cur || bootBwExpired) {
+            if (gpuDcvsVote(want)) {
+                hold = want > cur ? 1 : 0;
+                cur = want;
+                gDcvsLevel = cur;
+                gDcvsChanges++;
+                if (bootBwExpired) bootBwDone = true;
+            }
             down = 0;
         }
         isIdleFloor = (!active && cur == minLevel && t >= boostUntil);

@@ -335,8 +335,9 @@ void cpufreqWorker(void *arg, wait_result_t) {
         bool throttled[2] = { false, false };
         uint64_t lastTsensNs = 0;
         uint64_t lastLogNs = 0;
-        // Start with 15 s boot boost so macOS login & WindowServer startup run at full speed.
-        iceland_input_boost(15000u);
+        // Start with 45 s boot boost so verbose console scroll, APFS/launchd, and WindowServer startup
+        // run at full 3.63/4.23 GHz before dropping to low-power desktop idle (~700-800 MHz).
+        iceland_input_boost(45000u);
         for (;;) {
             const bool atIdle = (nowNs() >= __atomic_load_n(&gBoostUntilNs, __ATOMIC_ACQUIRE)) &&
                                 (domCur[0] <= idleLvl[0]) && (domCur[1] <= idleLvl[1]);
