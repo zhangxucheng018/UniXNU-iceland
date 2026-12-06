@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// OnePlus Pad 3 Pro (OPD2513 / SM8850P) Battery & Charger Power Source (IOPMPowerSource).
+// OnePlus Pad 3 Pro (OPD2513 / SM8850P) Native Battery & USB-PD/PPS Charger Driver (IOPMPowerSource).
 // Connects to SM8850P SOCCP PMIC GLINK ("PMIC_RTR_SOCCP_APPS", remote-pid 0x13 = 19, IPCC client 0x0d = 13 sig 0)
-// using Qualcomm SMEM + GLINK + BATTMGR (owner 32778) to publish live battery %, voltage, current, temperature,
-// charging status, and USB adapter power to macOS powerd / menu bar / System Settings.
+// using standard Qualcomm SM8850P BATTMGR (owner 32778) + UCSI (owner 32779) with zero Xiaomi OEM timeouts.
 //
 // Boot args:
-//   battery=1  enable SOCCP PMIC GLINK battery probe + IOPMPowerSource (default off unless battery=1)
+//   battery=1  enable SOCCP PMIC GLINK battery probe + IOPMPowerSource
 //   battery=2  same, plus publish clean fallback AC power source if SOCCP GLINK RX is not active at boot
 #include <IOKit/IOLib.h>
 #include <IOKit/IODeviceMemory.h>
@@ -26,7 +25,6 @@
 extern "C" {
 #include "QcomGlink.h"
 #include "QcomSmem.h"
-#include "ShengBattmgr.h"
 extern kmod_info_t g_kernel_kmod_info;
 void iceland_power_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void iceland_battery_static_init(void) __asm__("__GLOBAL__sub_I_IcelandBatteryProbe.cpp");
@@ -51,6 +49,383 @@ constexpr uint32_t kItemDesc     = 478u;
 constexpr uint32_t kItemTx       = 479u;
 constexpr uint32_t kItemRx       = 480u;
 constexpr uint32_t kGlinkFifoSz  = 0x4000u;
+
+// Standard Qualcomm PMIC GLINK BATTMGR protocol (drivers/power/supply/qcom_battmgr.c)
+constexpr uint32_t kBattmgrOwner       = 32778u;
+constexpr uint32_t kBattmgrTypeReq     = 1u;
+constexpr uint32_t kBattmgrOpEnable    = 0x04u;
+constexpr uint32_t kBattmgrOpNotify    = 0x07u;
+constexpr uint32_t kBattmgrOpBattGet   = 0x30u;
+constexpr uint32_t kBattmgrOpUsbGet    = 0x32u;
+constexpr uint32_t kBattmgrOpUsbSet    = 0x33u;
+constexpr uint32_t kBattmgrReqBytes    = 24u;
+constexpr uint32_t kBattmgrEnableBytes = 28u;
+constexpr uint8_t  kNoCycle            = 0xffu;
+
+enum BmField : uint8_t {
+    // Standard Qualcomm SM8850P BC_BATTERY_STATUS_GET (0x30) properties:
+    // 0=status, 2=present, 3=chg_type, 4=capacity(0.01%), 7=volt_now(uV), 8=volt_max(uV),
+    // 9=curr_now(uA), 10=thermal_lvl, 12=temp, 14=chg_counter(uAh), 15=cycles,
+    // 16=full_design(uAh), 17=full(uAh), 19=ttf(s), 20=tte(s)
+    BmStatus = 0,
+    BmPresent,
+    BmChargeType,
+    BmCapacity,
+    BmVoltage,
+    BmVoltageMax,
+    BmCurrent,
+    BmThermalLevel,
+    BmTemperature,
+    BmChargeCounter,
+    BmCycles,
+    BmDesign,
+    BmFull,
+    BmTimeToFull,
+    BmTimeToEmpty,
+    // Standard Qualcomm SM8850P BC_USB_STATUS_GET (0x32) properties:
+    // 0=online, 1=volt_now(uV), 2=volt_max(uV), 3=curr_now(uA), 4=curr_max(uA),
+    // 5=input_curr_limit(uA), 6=usb_type, 7=adap_type, 11=real_type
+    BmUsbOnline,
+    BmUsbVoltage,
+    BmUsbVoltageMax,
+    BmUsbCurrent,
+    BmUsbCurrentMax,
+    BmUsbInputLimit,
+    BmUsbType,
+    BmUsbAdapter,
+    BmUsbRealType,
+    BmFields
+};
+
+struct FieldDesc {
+    uint8_t opcode;
+    uint8_t property;
+    uint8_t slow;
+};
+
+constexpr FieldDesc kFields[BmFields] = {
+    /* BmStatus        */ { kBattmgrOpBattGet,  0u, 0u },
+    /* BmPresent       */ { kBattmgrOpBattGet,  2u, 0u },
+    /* BmChargeType    */ { kBattmgrOpBattGet,  3u, 0u },
+    /* BmCapacity      */ { kBattmgrOpBattGet,  4u, 0u },
+    /* BmVoltage       */ { kBattmgrOpBattGet,  7u, 0u },
+    /* BmVoltageMax    */ { kBattmgrOpBattGet,  8u, 1u },
+    /* BmCurrent       */ { kBattmgrOpBattGet,  9u, 0u },
+    /* BmThermalLevel  */ { kBattmgrOpBattGet, 10u, 0u },
+    /* BmTemperature   */ { kBattmgrOpBattGet, 12u, 0u },
+    /* BmChargeCounter */ { kBattmgrOpBattGet, 14u, 0u },
+    /* BmCycles        */ { kBattmgrOpBattGet, 15u, 1u },
+    /* BmDesign        */ { kBattmgrOpBattGet, 16u, 1u },
+    /* BmFull          */ { kBattmgrOpBattGet, 17u, 1u },
+    /* BmTimeToFull    */ { kBattmgrOpBattGet, 19u, 0u },
+    /* BmTimeToEmpty   */ { kBattmgrOpBattGet, 20u, 0u },
+    /* BmUsbOnline     */ { kBattmgrOpUsbGet,   0u, 0u },
+    /* BmUsbVoltage    */ { kBattmgrOpUsbGet,   1u, 0u },
+    /* BmUsbVoltageMax */ { kBattmgrOpUsbGet,   2u, 0u },
+    /* BmUsbCurrent    */ { kBattmgrOpUsbGet,   3u, 0u },
+    /* BmUsbCurrentMax */ { kBattmgrOpUsbGet,   4u, 0u },
+    /* BmUsbInputLimit */ { kBattmgrOpUsbGet,   5u, 0u },
+    /* BmUsbType       */ { kBattmgrOpUsbGet,   6u, 0u },
+    /* BmUsbAdapter    */ { kBattmgrOpUsbGet,   7u, 0u },
+    /* BmUsbRealType   */ { kBattmgrOpUsbGet,  11u, 0u },
+};
+
+struct BatterySnapshot {
+    int present, external, charging, fully_charged, critical;
+    int percent;
+    int charge_known;
+    int external_known, status_known;
+    int voltage_mv, current_ma;
+    int temperature, temperature_valid; // centi-Celsius (e.g. 3150 = 31.50 C)
+    int raw_mah, full_mah, design_mah, cycles;
+    int time_to_empty_min, time_to_full_min;
+    uint32_t adapter_family;
+    int adapter_mv, adapter_ma, adapter_watts;
+    int usb_type, usb_icl_ma, usb_max_ma;
+};
+
+struct IcelandBattmgr {
+    int32_t value[BmFields];
+    uint32_t valid;
+    uint32_t charge_known;
+    uint8_t cursor, in_flight, enabled, slow_due;
+    uint32_t cycles_done, responses, notifications, errors, timeouts, ignored;
+    uint32_t refresh_wanted;
+    int32_t limit_port;
+    uint32_t limit_due, limit_in_flight, limit_tries, limit_sets;
+    int32_t limit_result;
+};
+
+inline void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+inline uint32_t le32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+inline void putHeader(uint8_t *out, uint32_t opcode) {
+    put32(out, kBattmgrOwner);
+    put32(out + 4, kBattmgrTypeReq);
+    put32(out + 8, opcode);
+}
+
+void bmInit(IcelandBattmgr *b) {
+    memset(b, 0, sizeof(*b));
+    b->cursor = kNoCycle;
+    b->limit_port = -1;
+}
+
+uint32_t bmEnableReq(uint8_t out[kBattmgrEnableBytes]) {
+    putHeader(out, kBattmgrOpEnable);
+    put32(out + 12, 0u);
+    put32(out + 16, 0u);
+    put32(out + 20, 1u);
+    put32(out + 24, 100u);
+    return kBattmgrEnableBytes;
+}
+
+void bmSkip(IcelandBattmgr *b) {
+    while (b->cursor < BmFields && kFields[b->cursor].slow && !b->slow_due) {
+        b->cursor++;
+    }
+}
+
+void bmRefresh(IcelandBattmgr *b, int slow) {
+    if (b->cursor != kNoCycle) {
+        b->refresh_wanted = 1u + (slow ? 1u : 0u);
+        return;
+    }
+    b->slow_due = (slow || !((b->valid >> BmFull) & 1u)) ? 1u : 0u;
+    b->cursor = 0u;
+    b->in_flight = 0u;
+    bmSkip(b);
+}
+
+// Compute desired SOCCP USB input current limit (uA) so USB-PD / PPS / DCP adapters
+// (including OnePlus 67W official charger's USB-PD / PPS profiles) run at full negotiated power
+// while SOCCP firmware enforces all hardware OVP/OCP/AICL/thermal protections.
+uint32_t bmWantedLimitUa(const IcelandBattmgr *b, int port) {
+    const int32_t fwMax = ((b->valid >> BmUsbCurrentMax) & 1u) ? b->value[BmUsbCurrentMax] : 0;
+    switch (port) {
+    case 1: // SDP (PC USB port): 900 mA (USB 3.0)
+        return 900000u;
+    case 3: // CDP: 1.5 A
+        return 1500000u;
+    case 2: // DCP (dedicated charger, e.g. OnePlus 67W on D+/D- fallback)
+    case 5: // Type-C 1.5A / 3.0A
+        if (fwMax >= 1500000 && fwMax <= 3250000) return (uint32_t)fwMax;
+        return 2000000u;
+    case 6: // USB-PD
+    case 7: // USB-PD DRP
+    case 8: // USB-PD PPS (up to 45W-55W negotiated by SOCCP)
+        if (fwMax >= 1500000) {
+            uint32_t cap = (port == 8) ? 5000000u : 3250000u;
+            return (uint32_t)fwMax > cap ? cap : (uint32_t)fwMax;
+        }
+        return 3000000u;
+    default:
+        return 0u;
+    }
+}
+
+int bmEffectivePort(const IcelandBattmgr *b) {
+    int p = 0;
+    if (((b->valid >> BmUsbRealType) & 1u) && b->value[BmUsbRealType] > 0) p = b->value[BmUsbRealType];
+    else if (((b->valid >> BmUsbAdapter) & 1u) && b->value[BmUsbAdapter] > 0) p = b->value[BmUsbAdapter];
+    else if (((b->valid >> BmUsbType) & 1u) && b->value[BmUsbType] > 0) p = b->value[BmUsbType];
+    return p;
+}
+
+void bmCheckLimit(IcelandBattmgr *b) {
+    const bool online = ((b->valid >> BmUsbOnline) & 1u) && b->value[BmUsbOnline] != 0;
+    if (!online) {
+        b->limit_port = -1;
+        b->limit_tries = 0;
+        return;
+    }
+    const int port = bmEffectivePort(b);
+    if (port != b->limit_port) {
+        b->limit_port = port;
+        b->limit_tries = 0;
+    }
+    const uint32_t want = bmWantedLimitUa(b, port);
+    if (!want || b->limit_tries >= 3u) return;
+    if (((b->valid >> BmUsbInputLimit) & 1u) && b->value[BmUsbInputLimit] >= (int32_t)want - 100000) {
+        return;
+    }
+    b->limit_due = want;
+}
+
+int bmFinish(IcelandBattmgr *b) {
+    if (b->cursor == kNoCycle || b->cursor < BmFields) return 0;
+    b->cursor = kNoCycle;
+    b->cycles_done++;
+    bmCheckLimit(b);
+    if (b->refresh_wanted) {
+        const int slow = (b->refresh_wanted == 2u) ? 1 : 0;
+        b->refresh_wanted = 0;
+        bmRefresh(b, slow);
+    }
+    return 1;
+}
+
+void bmAdvance(IcelandBattmgr *b) {
+    b->in_flight = 0;
+    b->cursor++;
+    bmSkip(b);
+}
+
+uint32_t bmNext(IcelandBattmgr *b, uint8_t out[kBattmgrReqBytes]) {
+    if (b->in_flight || b->limit_in_flight) return 0;
+    if (b->limit_due) {
+        putHeader(out, kBattmgrOpUsbSet);
+        put32(out + 12, 0u);
+        put32(out + 16, 5u); // USB_INPUT_CURR_LIMIT
+        put32(out + 20, b->limit_due);
+        b->limit_in_flight = b->limit_due;
+        b->limit_due = 0;
+        b->limit_tries++;
+        return kBattmgrReqBytes;
+    }
+    if (b->cursor == kNoCycle || b->cursor >= BmFields) return 0;
+    putHeader(out, kFields[b->cursor].opcode);
+    put32(out + 12, 0u);
+    put32(out + 16, kFields[b->cursor].property);
+    put32(out + 20, 0u);
+    b->in_flight = 1;
+    return kBattmgrReqBytes;
+}
+
+void bmTimeout(IcelandBattmgr *b) {
+    if (b->limit_in_flight) {
+        b->limit_in_flight = 0;
+        b->limit_result = -60;
+        b->timeouts++;
+        return;
+    }
+    if (b->cursor == kNoCycle || !b->in_flight) return;
+    b->timeouts++;
+    b->valid &= ~(1u << b->cursor);
+    bmAdvance(b);
+    bmFinish(b);
+}
+
+enum { BmIgnored = 0, BmAnswer = 1, BmCycleDone = 2, BmNotified = 3, BmEnabled = 4 };
+
+int bmReceive(IcelandBattmgr *b, const uint8_t *data, uint32_t length) {
+    if (length < 12u || le32(data) != kBattmgrOwner) { b->ignored++; return BmIgnored; }
+    const uint32_t type = le32(data + 4), opcode = le32(data + 8);
+    if (opcode == kBattmgrOpNotify) {
+        b->notifications++;
+        bmRefresh(b, 0);
+        return BmNotified;
+    }
+    if (type != kBattmgrTypeReq) { b->ignored++; return BmIgnored; }
+    if (opcode == kBattmgrOpEnable) { b->enabled = 1; return BmEnabled; }
+    if (opcode == kBattmgrOpUsbSet) {
+        if (!b->limit_in_flight || length < 24u || le32(data + 12) != 5u) {
+            b->ignored++;
+            return BmIgnored;
+        }
+        b->limit_result = (int32_t)le32(data + 20);
+        if (!b->limit_result) b->limit_sets++;
+        b->limit_in_flight = 0;
+        bmRefresh(b, 0);
+        return BmAnswer;
+    }
+    if (b->cursor == kNoCycle || b->cursor >= BmFields || !b->in_flight || length < 24u) {
+        b->ignored++;
+        return BmIgnored;
+    }
+    const uint32_t prop = le32(data + 12), val = le32(data + 16), res = le32(data + 20);
+    if (opcode != kFields[b->cursor].opcode || prop != kFields[b->cursor].property) {
+        b->ignored++;
+        return BmIgnored;
+    }
+    b->responses++;
+    if (res) {
+        b->errors++;
+        b->valid &= ~(1u << b->cursor);
+    } else {
+        b->value[b->cursor] = (int32_t)val;
+        b->valid |= (1u << b->cursor);
+        b->charge_known |= (1u << b->cursor) & ((1u << BmStatus) | (1u << BmUsbOnline));
+    }
+    bmAdvance(b);
+    return bmFinish(b) ? BmCycleDone : BmAnswer;
+}
+
+uint32_t usbFamilyCode(int type) {
+    switch (type) {
+    case 1: return 0xe0004000u; // SDP
+    case 2: return 0xe0004004u; // DCP
+    case 3: return 0xe0004005u; // CDP
+    case 5: return 0xe0004009u; // Type-C
+    case 6: case 7: case 8: return 0xe000400au; // USB-PD / PPS
+    default: return 0xe0004007u;
+    }
+}
+
+void bmSnapshot(const IcelandBattmgr *b, BatterySnapshot *s) {
+    memset(s, 0, sizeof(*s));
+    auto has = [&](BmField f) -> bool { return (((b->valid | b->charge_known) >> f) & 1u) != 0u; };
+    auto val = [&](BmField f) -> int32_t { return b->value[f]; };
+
+    const int status = has(BmStatus) ? val(BmStatus) : 0;
+    s->present = has(BmPresent) ? (val(BmPresent) != 0) : has(BmCapacity);
+    s->external_known = has(BmUsbOnline);
+    s->status_known = has(BmStatus);
+    s->external = has(BmUsbOnline) && (val(BmUsbOnline) != 0);
+
+    int pct = has(BmCapacity) ? (val(BmCapacity) + 50) / 100 : 0;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    s->percent = pct;
+    s->charge_known = has(BmCapacity);
+    s->charging = s->external && (status == 1);
+    s->fully_charged = s->external && (status == 4 || s->percent == 100);
+    s->critical = s->present && s->external_known && !s->external && s->percent <= 2;
+    s->voltage_mv = has(BmVoltage) ? (val(BmVoltage) / 1000) : 0;
+    s->current_ma = has(BmCurrent) ? (-val(BmCurrent) / 1000) : 0;
+
+    if (has(BmTemperature)) {
+        int32_t t = val(BmTemperature);
+        // Handle both centi-Celsius (e.g. 3150 = 31.5C) and deci-Celsius (e.g. 315 = 31.5C).
+        if (t > -400 && t < 900 && t != 0) t *= 10;
+        if (t >= -4000 && t <= 9000) {
+            s->temperature_valid = 1;
+            s->temperature = t;
+        }
+    }
+    s->raw_mah = has(BmChargeCounter) ? (val(BmChargeCounter) / 1000) : 0;
+    s->full_mah = has(BmFull) ? (val(BmFull) / 1000) : 0;
+    s->design_mah = has(BmDesign) ? (val(BmDesign) / 1000) : 0;
+    s->cycles = has(BmCycles) ? val(BmCycles) : 0;
+    s->time_to_empty_min = (has(BmTimeToEmpty) && val(BmTimeToEmpty) > 0 && val(BmTimeToEmpty) < 100 * 3600)
+        ? (val(BmTimeToEmpty) / 60) : -1;
+    s->time_to_full_min = (has(BmTimeToFull) && val(BmTimeToFull) > 0 && val(BmTimeToFull) < 100 * 3600)
+        ? (val(BmTimeToFull) / 60) : -1;
+
+    s->usb_type = bmEffectivePort(b);
+    s->usb_icl_ma = has(BmUsbInputLimit) ? (val(BmUsbInputLimit) / 1000) : 0;
+    s->usb_max_ma = has(BmUsbCurrentMax) ? (val(BmUsbCurrentMax) / 1000) : 0;
+
+    if (s->external) {
+        s->adapter_family = usbFamilyCode(s->usb_type);
+        int vNow = has(BmUsbVoltage) ? (val(BmUsbVoltage) / 1000) : 0;
+        int vMax = has(BmUsbVoltageMax) ? (val(BmUsbVoltageMax) / 1000) : 0;
+        s->adapter_mv = (vNow > 1000) ? vNow : vMax;
+        int iNow = has(BmUsbCurrent) ? (val(BmUsbCurrent) / 1000) : 0;
+        if (iNow < 0) iNow = -iNow;
+        int iMax = s->usb_max_ma > 0 ? s->usb_max_ma : s->usb_icl_ma;
+        s->adapter_ma = (iMax > iNow) ? iMax : iNow;
+        if (s->adapter_mv < 0) s->adapter_mv = 0;
+        if (s->adapter_ma < 0) s->adapter_ma = 0;
+        s->adapter_watts = (int)(((int64_t)s->adapter_mv * s->adapter_ma + 500000) / 1000000);
+    }
+}
 
 struct Win { IOMemoryMap *map = nullptr; volatile uint8_t *va = nullptr; };
 bool mapWin(Win &w, uint64_t base, uint64_t size) {
@@ -85,7 +460,7 @@ class IcelandBattery : public IOPMPowerSource {
     }
 
 public:
-    void applySnapshot(const ShengBatterySnapshot &s) {
+    void applySnapshot(const BatterySnapshot &s) {
         setBatteryInstalled(s.present != 0);
         if (s.external_known) {
             setExternalConnected(s.external != 0);
@@ -150,7 +525,7 @@ struct BattWorkerCtx {
     QcomGlink glink;
     QcomGlinkChannel *ch = nullptr;
     uint8_t *storage = nullptr;
-    ShengBattmgr bm;
+    IcelandBattmgr bm;
     IcelandBattery *svc = nullptr;
     bool chUp = false;
     bool livePublished = false;
@@ -204,10 +579,10 @@ void onSoccpState(void *arg, QcomGlinkChannel *, int up) {
     c->chUp = (up != 0);
     iceland_power_log("[battery] SOCCP PMIC_RTR_SOCCP_APPS channel %s\n", up ? "UP" : "DOWN");
     if (up) {
-        sheng_battmgr_init(&c->bm);
-        uint8_t en[SHENG_BATTMGR_ENABLE_BYTES];
-        (void)qcom_glink_send(&c->glink, c->ch, en, sheng_battmgr_enable_request(en));
-        sheng_battmgr_refresh(&c->bm, 1);
+        bmInit(&c->bm);
+        uint8_t en[kBattmgrEnableBytes];
+        (void)qcom_glink_send(&c->glink, c->ch, en, bmEnableReq(en));
+        bmRefresh(&c->bm, 1);
         c->lastRefreshMs = nowMs();
         if (&qcom_ucsi_start) {
             c->ucsiTxLen = qcom_ucsi_start(c->ucsiBuf);
@@ -218,8 +593,8 @@ void onSoccpState(void *arg, QcomGlinkChannel *, int up) {
 
 void publishLive(BattWorkerCtx *c) {
     if (!c) return;
-    ShengBatterySnapshot s = {};
-    sheng_battmgr_snapshot(&c->bm, &s);
+    BatterySnapshot s = {};
+    bmSnapshot(&c->bm, &s);
     if (s.external_known && s.external != c->lastExt) {
         c->lastExt = s.external;
         if (&qcom_dwc3_vbus) qcom_dwc3_vbus(s.external);
@@ -228,10 +603,12 @@ void publishLive(BattWorkerCtx *c) {
         c->svc->applySnapshot(s);
         c->livePublished = true;
     }
-    iceland_power_log("[battery] SOCCP live: %d%% %dmV %dmA temp=%d(ok=%d) ext=%d chg=%d full=%d watts=%dW (resp=%u err=%u to=%u)\n",
-                      s.percent, s.voltage_mv, s.current_ma, s.temperature, s.temperature_valid,
-                      s.external, s.charging, s.fully_charged, s.adapter_watts,
-                      c->bm.responses, c->bm.errors, c->bm.timeouts);
+    iceland_power_log("[battery] SOCCP live: %d%% %dmV %dmA temp=%d.%dC(ok=%d) ext=%d chg=%d usb(t=%d %dmV/%dmA icl=%d max=%d %dW) (resp=%u err=%u to=%u lim=%u)\n",
+                      s.percent, s.voltage_mv, s.current_ma,
+                      s.temperature / 100, (s.temperature < 0 ? -s.temperature : s.temperature) % 100 / 10,
+                      s.temperature_valid, s.external, s.charging,
+                      s.usb_type, s.adapter_mv, s.adapter_ma, s.usb_icl_ma, s.usb_max_ma, s.adapter_watts,
+                      c->bm.responses, c->bm.errors, c->bm.timeouts, c->bm.limit_sets);
 }
 
 void onSoccpRx(void *arg, QcomGlinkChannel *, const uint8_t *data, uint32_t len) {
@@ -258,14 +635,7 @@ void onSoccpRx(void *arg, QcomGlinkChannel *, const uint8_t *data, uint32_t len)
             return;
         }
     }
-    if (c->rxPackets <= 4u && data && len >= 12u) {
-        uint32_t w[6] = {};
-        uint32_t cp = len < sizeof(w) ? len : (uint32_t)sizeof(w);
-        memcpy(w, data, cp);
-        iceland_power_log("[battery] SOCCP rx#%u len=%u own=%u type=%u op=0x%x w3=0x%x w4=0x%x\n",
-                          c->rxPackets, len, w[0], w[1], w[2], w[3], w[4]);
-    }
-    int res = sheng_battmgr_receive(&c->bm, data, len);
+    int res = bmReceive(&c->bm, data, len);
     if (res == BmCycleDone) {
         publishLive(c);
     }
@@ -282,7 +652,7 @@ void batteryWorker(void *arg, wait_result_t) {
         return;
     }
     memset(c, 0, sizeof(*c));
-    sheng_battmgr_init(&c->bm);
+    bmInit(&c->bm);
 
     if (mode >= 2u) {
         c->svc = OSTypeAlloc(IcelandBattery);
@@ -362,12 +732,12 @@ void batteryWorker(void *arg, wait_result_t) {
                         trySendUcsi(c);
                     }
                 }
-                if (c->bm.in_flight && (now - c->lastReqMs) >= 400ULL) {
-                    sheng_battmgr_timeout(&c->bm);
+                if ((c->bm.in_flight || c->bm.limit_in_flight) && (now - c->lastReqMs) >= 400ULL) {
+                    bmTimeout(&c->bm);
                 }
-                if (!c->bm.in_flight) {
-                    uint8_t req[SHENG_BATTMGR_REQUEST_BYTES];
-                    uint32_t n = sheng_battmgr_next(&c->bm, req);
+                if (!c->bm.in_flight && !c->bm.limit_in_flight) {
+                    uint8_t req[kBattmgrReqBytes];
+                    uint32_t n = bmNext(&c->bm, req);
                     if (n) {
                         if (qcom_glink_send(&c->glink, c->ch, req, n) == QcomGlinkOk) {
                             c->lastReqMs = now;
@@ -378,7 +748,7 @@ void batteryWorker(void *arg, wait_result_t) {
                             publishLive(c);
                         }
                         if ((now - c->lastRefreshMs) >= 15000ULL) {
-                            sheng_battmgr_refresh(&c->bm, 0);
+                            bmRefresh(&c->bm, 0);
                             c->lastRefreshMs = now;
                         }
                     }
@@ -386,11 +756,8 @@ void batteryWorker(void *arg, wait_result_t) {
             }
         }
 
-        // If SOCCP has not responded within 4s and mode>=2, publish a clean AC power source
-        // so powerd / PerfPowerService / PowerUIAgent have an active IOPMPowerSource.
-        // As soon as SOCCP answers, live readings immediately replace it.
         if (mode >= 2u && !c->livePublished && !fallbackPublished && (now - startMs) >= 4000ULL) {
-            ShengBatterySnapshot fb = {};
+            BatterySnapshot fb = {};
             fb.present = 1;
             fb.external_known = 1;
             fb.status_known = 1;
@@ -409,7 +776,7 @@ void batteryWorker(void *arg, wait_result_t) {
             fb.cycles = 1;
             fb.time_to_empty_min = -1;
             fb.time_to_full_min = -1;
-            fb.adapter_family = 0xe000400au; // USB-PD
+            fb.adapter_family = 0xe000400au;
             fb.adapter_mv = 5000;
             fb.adapter_ma = 3000;
             fb.adapter_watts = 15;
@@ -419,7 +786,8 @@ void batteryWorker(void *arg, wait_result_t) {
                               c->chUp ? 1 : 0, c->rxPackets);
         }
 
-        const bool busy = !c->chUp || c->bm.in_flight || (c->ucsiTxLen != 0u) ||
+        const bool busy = !c->chUp || c->bm.in_flight || (c->bm.limit_in_flight != 0u) ||
+                          (c->bm.cursor != kNoCycle) || (c->ucsiTxLen != 0u) ||
                           (&qcom_ucsi_polling && qcom_ucsi_polling()) ||
                           (mode >= 2u && !c->livePublished && !fallbackPublished);
         IOSleep(busy ? 10 : 250);

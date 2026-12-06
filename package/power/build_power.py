@@ -25,11 +25,7 @@ def build_power_objects(
     power_out.mkdir(parents=True, exist_ok=True)
     ws_root = pkg.parents[2]
     sheng_pkg = ws_root / 'checkouts/UniXNU-sheng/package'
-    require((sheng_pkg / 'ShengBattmgr.c').is_file(), f'Missing {sheng_pkg / "ShengBattmgr.c"}')
-
     inc_flags = ('-I', str(power_dir), '-I', str(sheng_pkg))
-    battmgr_o = power_out / 'ShengBattmgr.o'
-    compile_c(sheng_pkg / 'ShengBattmgr.c', battmgr_o, inc_flags)
 
     plat_o = power_out / 'IcelandPlatformPower.o'
     cpufreq_o = power_out / 'IcelandCpuFreqProbe.o'
@@ -49,6 +45,6 @@ def build_power_objects(
     compile_cpp(power_dir / 'IcelandBacklight.cpp', bl_o, inc_flags)
     make_late(objcopy, bl_o, bl_late, 'IcelandBacklight.cpp')
 
-    objs = [battmgr_o, plat_o, cpufreq_o, batt_late, btn_o, wcn_o, bl_late]
+    objs = [plat_o, cpufreq_o, batt_late, btn_o, wcn_o, bl_late]
     print(f'SUCCESS IcelandPower (PSCI+SCMI-CpuFreq+SOCCP-Battery+SPMI-Buttons+WCN-Pwr+KTZ8869-BL): {len(objs)} objects')
     return objs
