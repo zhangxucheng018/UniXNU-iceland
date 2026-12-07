@@ -153,6 +153,7 @@ void reinitBus(SuperVoocCtx *s, unsigned idx) {
     if (!s || idx > 2u || !s->se[idx].va) return;
     ensureClocks(s);
     GeniIo io = { geniRd, geniWr, reinterpret_cast<void *>(s->se[idx].va) };
+    wr32(s->se[idx].va, GENI_IF_DISABLE, 0u);
     wr32(s->se[idx].va, GENI_CLK_CFG, kClkCfg);
     wr32(s->se[idx].va, GENI_SCL_COUNTERS, kSclCounters);
     uint32_t cfg = 0;
@@ -298,6 +299,8 @@ bool initHardware(SuperVoocCtx *s) {
     for (unsigned b = 0; b < 3u; ++b) {
         if (!clkOk[b]) continue;
         GeniIo io = { geniRd, geniWr, reinterpret_cast<void *>(s->se[b].va) };
+        // Clear GENI_IF_DISABLE (0x64) in case bootloader left the SE interface disabled (e.g. i2c@a8c000 WCD939x).
+        wr32(s->se[b].va, GENI_IF_DISABLE, 0u);
         wr32(s->se[b].va, GENI_CLK_CFG, kClkCfg);
         wr32(s->se[b].va, GENI_SCL_COUNTERS, kSclCounters);
         const uint8_t addr = (b == 2u) ? kWcd939xAddr : kSc8547Addr;
