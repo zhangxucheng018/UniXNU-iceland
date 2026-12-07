@@ -48,6 +48,11 @@ struct IcelandSuperVoocTelemetry {
     uint8_t  vooc_ctrl;
     uint8_t  vooc_int;
     uint8_t  active_mode;
+    uint8_t  wcd_ok;
+    uint8_t  wcd_en;
+    uint8_t  wcd_sel0;
+    uint8_t  hs_rx;
+    uint8_t  hs_flag;
     int32_t  vbus_mv;
     int32_t  vbat_mv;
     int32_t  vac_mv;
@@ -658,6 +663,11 @@ public:
                 setNum("SuperVOOCVacMv", sv.vac_mv);
                 setNum("SuperVOOCIbusMa", sv.ibus_ma + sv.slave_ibus_ma);
                 setNum("SuperVOOCMode", sv.active_mode);
+                setNum("SuperVOOCWcdOk", sv.wcd_ok);
+                setNum("SuperVOOCWcdEn", sv.wcd_en);
+                setNum("SuperVOOCWcdSel0", sv.wcd_sel0);
+                setNum("SuperVOOCHsRx", sv.hs_rx);
+                setNum("SuperVOOCHsFlag", sv.hs_flag);
             }
         }
 

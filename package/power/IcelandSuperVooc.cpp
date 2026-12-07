@@ -42,7 +42,12 @@ struct IcelandSuperVoocTelemetry {
     uint8_t  slave_r07;
     uint8_t  vooc_ctrl;
     uint8_t  vooc_int;
-    uint8_t  active_mode; // 0=probe-only, 1=vooc-negotiating, 2=single-cp, 3=dual-cp
+    uint8_t  active_mode; // 0=probe-only, 1=vooc-hs-ok, 2=single-cp, 3=dual-cp
+    uint8_t  wcd_ok;
+    uint8_t  wcd_en;
+    uint8_t  wcd_sel0;
+    uint8_t  hs_rx;
+    uint8_t  hs_flag;
     int32_t  vbus_mv;
     int32_t  vbat_mv;
     int32_t  vac_mv;
@@ -59,11 +64,14 @@ constexpr uint64_t kGccBase        = 0x00100000ULL;
 constexpr uint64_t kTlmmBase       = 0x0f100000ULL; // Tile base (+0x100000 already included)
 constexpr uint64_t kMasterSeBase   = 0x00980000ULL; // i2chub0_se0
 constexpr uint64_t kSlaveSeBase    = 0x00890000ULL; // qup2_se4
+constexpr uint64_t kWcdSeBase      = 0x00a8c000ULL; // qup1_se3 (WCD939x USBSS @ 0x0E)
 constexpr uint8_t  kSc8547Addr     = 0x6au;
+constexpr uint8_t  kWcd939xAddr    = 0x0eu;
 
 // Verified GCC vote registers & masks from OPD2513 gcc-canoe.ko:
 constexpr uint32_t kVoteHubOff     = 0x52008u;
 constexpr uint32_t kVoteHubBits    = (1u << 7) | (1u << 8) | (1u << 10); // s_ahb | core | s0 = 0x580
+constexpr uint32_t kVoteQup1Wcd    = (1u << 18) | (1u << 19) | (1u << 20) | (1u << 21) | (1u << 25); // QUP1 + s3
 constexpr uint32_t kVoteQup2Off    = 0x52010u;
 constexpr uint32_t kVoteQup2Bits   = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) | (1u << 8); // 0x10f
 
@@ -118,9 +126,9 @@ void geniWr(void *ctx, uint32_t reg, uint32_t val) { wr32(reinterpret_cast<uintp
 
 struct SuperVoocCtx {
     Region gccVote;
-    Region se[2]; // 0 = Master (i2c@980000), 1 = Slave (i2c@890000)
-    GeniI2c bus[2];
-    bool busReady[2] = { false, false };
+    Region se[3]; // 0 = Master (i2c@980000), 1 = Slave (i2c@890000), 2 = WCD939x (i2c@a8c000)
+    GeniI2c bus[3];
+    bool busReady[3] = { false, false, false };
     volatile uint32_t stopFlag = 0;
     IcelandSuperVoocTelemetry telem = {};
 };
@@ -130,9 +138,10 @@ volatile uint32_t gSvoocStarted = 0;
 
 void ensureClocks(SuperVoocCtx *s) {
     if (!s || !s->gccVote.va) return;
+    const uint32_t want52008 = kVoteHubBits | kVoteQup1Wcd;
     const uint32_t vHub = rd32(s->gccVote.va, kVoteHubOff & 0xfffu);
-    if ((vHub & kVoteHubBits) != kVoteHubBits) {
-        wr32(s->gccVote.va, kVoteHubOff & 0xfffu, vHub | kVoteHubBits);
+    if ((vHub & want52008) != want52008) {
+        wr32(s->gccVote.va, kVoteHubOff & 0xfffu, vHub | want52008);
     }
     const uint32_t vQup2 = rd32(s->gccVote.va, kVoteQup2Off & 0xfffu);
     if ((vQup2 & kVoteQup2Bits) != kVoteQup2Bits) {
@@ -141,13 +150,14 @@ void ensureClocks(SuperVoocCtx *s) {
 }
 
 void reinitBus(SuperVoocCtx *s, unsigned idx) {
-    if (!s || idx > 1u || !s->se[idx].va) return;
+    if (!s || idx > 2u || !s->se[idx].va) return;
     ensureClocks(s);
     GeniIo io = { geniRd, geniWr, reinterpret_cast<void *>(s->se[idx].va) };
     wr32(s->se[idx].va, GENI_CLK_CFG, kClkCfg);
     wr32(s->se[idx].va, GENI_SCL_COUNTERS, kSclCounters);
     uint32_t cfg = 0;
-    (void)geni_i2c_prepare(&s->bus[idx], &io, kSc8547Addr, &cfg);
+    const uint8_t addr = (idx == 2u) ? kWcd939xAddr : kSc8547Addr;
+    (void)geni_i2c_prepare(&s->bus[idx], &io, addr, &cfg);
 }
 
 int i2cWait(GeniI2c *g) {
@@ -162,11 +172,12 @@ int i2cWait(GeniI2c *g) {
 }
 
 int scReadByte(SuperVoocCtx *s, unsigned idx, uint8_t reg, uint8_t *out) {
-    if (!s || idx > 1u || !s->busReady[idx] || !out) return -1;
+    if (!s || idx > 2u || !s->busReady[idx] || !out) return -1;
     ensureClocks(s);
     GeniI2c *g = &s->bus[idx];
+    const uint8_t addr = (idx == 2u) ? kWcd939xAddr : kSc8547Addr;
     for (unsigned attempt = 0; attempt < 2u; ++attempt) {
-        g->address = kSc8547Addr;
+        g->address = addr;
         if (geni_i2c_start_read(g, reg) == 0 && i2cWait(g) == 0) {
             *out = g->data;
             return 0;
@@ -177,11 +188,12 @@ int scReadByte(SuperVoocCtx *s, unsigned idx, uint8_t reg, uint8_t *out) {
 }
 
 int scWriteByte(SuperVoocCtx *s, unsigned idx, uint8_t reg, uint8_t val) {
-    if (!s || idx > 1u || !s->busReady[idx]) return -1;
+    if (!s || idx > 2u || !s->busReady[idx]) return -1;
     ensureClocks(s);
     GeniI2c *g = &s->bus[idx];
+    const uint8_t addr = (idx == 2u) ? kWcd939xAddr : kSc8547Addr;
     for (unsigned attempt = 0; attempt < 2u; ++attempt) {
-        g->address = kSc8547Addr;
+        g->address = addr;
         if (geni_i2c_start_write(g, reg, val) == 0 && i2cWait(g) == 0) {
             return 0;
         }
@@ -236,22 +248,23 @@ bool readAdcSnapshot(SuperVoocCtx *s, unsigned idx, int32_t *ibusMa, int32_t *vb
 }
 
 bool initHardware(SuperVoocCtx *s) {
-    Region gccHubHalt, gccHubS0, gccQup2Halt, gccQup2S4;
+    Region gccHubHalt, gccHubS0, gccQup2S4, gccQup1S3;
     if (!mapRegion(kGccBase + 0x52000ULL, 0x1000, s->gccVote) ||
         !mapRegion(kGccBase + 0x23000ULL, 0x1000, gccHubHalt) ||
         !mapRegion(kGccBase + 0x17000ULL, 0x1000, gccHubS0) ||
         !mapRegion(kGccBase + 0x1e000ULL, 0x1000, gccQup2S4) ||
+        !mapRegion(kGccBase + 0x18000ULL, 0x1000, gccQup1S3) ||
         !mapRegion(kMasterSeBase, 0x4000, s->se[0]) ||
-        !mapRegion(kSlaveSeBase,  0x4000, s->se[1])) {
+        !mapRegion(kSlaveSeBase,  0x4000, s->se[1]) ||
+        !mapRegion(kWcdSeBase,    0x4000, s->se[2])) {
         iceland_power_log("[svooc] MMIO map failed\n");
         return false;
     }
-    (void)gccQup2Halt; // 0x23298..0x232b4 is inside gccHubHalt (0x23000..0x23fff)
 
     ensureClocks(s);
 
-    bool clkOk[2] = { false, false };
-    for (unsigned t = 0; t < 200u && !(clkOk[0] && clkOk[1]); ++t) {
+    bool clkOk[3] = { false, false, false };
+    for (unsigned t = 0; t < 200u && !(clkOk[0] && clkOk[1] && clkOk[2]); ++t) {
         if (!clkOk[0]) {
             uint32_t h0 = rd32(gccHubHalt.va, 0x000u) | rd32(gccHubHalt.va, 0x004u) |
                           rd32(gccHubS0.va,   0x004u);
@@ -263,34 +276,99 @@ bool initHardware(SuperVoocCtx *s) {
                           rd32(gccQup2S4.va,  0x4f4u);
             if ((h1 & (1u << 31)) == 0u) clkOk[1] = true;
         }
-        if (!(clkOk[0] && clkOk[1])) IODelay(20);
+        if (!clkOk[2]) {
+            uint32_t h2 = rd32(gccHubHalt.va, 0x140u) | rd32(gccHubHalt.va, 0x144u) |
+                          rd32(gccHubHalt.va, 0x148u) | rd32(gccHubHalt.va, 0x15cu) |
+                          rd32(gccQup1S3.va,  0x290u);
+            if ((h2 & (1u << 31)) == 0u) clkOk[2] = true;
+        }
+        if (!(clkOk[0] && clkOk[1] && clkOk[2])) IODelay(20);
     }
 
-    // Configure TLMM I2C pins: gpio66/67 (func 1, pull-up) and gpio208/209 (func 1, pull-up)
-    constexpr uint16_t kPins[4] = { 66u, 67u, 208u, 209u };
-    for (unsigned i = 0; i < 4u; ++i) {
+    // Configure TLMM I2C pins: gpio66/67 (hub0_se0), gpio208/209 (qup2_se4), gpio44/45 (qup1_se3) — all func 1
+    constexpr uint16_t kPins[6] = { 66u, 67u, 208u, 209u, 44u, 45u };
+    for (unsigned i = 0; i < 6u; ++i) {
         Region pin;
         if (mapRegion(kTlmmBase + static_cast<uint64_t>(kPins[i]) * 0x1000ULL, 0x1000, pin)) {
             wr32(pin.va, 0u, (1u << 2) | 3u);
         }
     }
 
-    uint32_t cfg[2] = { 0, 0 };
-    for (unsigned b = 0; b < 2u; ++b) {
+    uint32_t cfg[3] = { 0, 0, 0 };
+    for (unsigned b = 0; b < 3u; ++b) {
         if (!clkOk[b]) continue;
         GeniIo io = { geniRd, geniWr, reinterpret_cast<void *>(s->se[b].va) };
         wr32(s->se[b].va, GENI_CLK_CFG, kClkCfg);
         wr32(s->se[b].va, GENI_SCL_COUNTERS, kSclCounters);
-        if (geni_i2c_prepare(&s->bus[b], &io, kSc8547Addr, &cfg[b]) == 0) {
+        const uint8_t addr = (b == 2u) ? kWcd939xAddr : kSc8547Addr;
+        if (geni_i2c_prepare(&s->bus[b], &io, addr, &cfg[b]) == 0) {
             s->busReady[b] = true;
         }
     }
 
-    iceland_power_log("[svooc] buses clk=(%u,%u) ready=(%u,%u) cfg=(0x%x,0x%x)\n",
-                      clkOk[0] ? 1u : 0u, clkOk[1] ? 1u : 0u,
-                      s->busReady[0] ? 1u : 0u, s->busReady[1] ? 1u : 0u,
-                      cfg[0], cfg[1]);
+    iceland_power_log("[svooc] buses clk=(%u,%u,%u) ready=(%u,%u,%u) cfg=(0x%x,0x%x,0x%x)\n",
+                      clkOk[0] ? 1u : 0u, clkOk[1] ? 1u : 0u, clkOk[2] ? 1u : 0u,
+                      s->busReady[0] ? 1u : 0u, s->busReady[1] ? 1u : 0u, s->busReady[2] ? 1u : 0u,
+                      cfg[0], cfg[1], cfg[2]);
     return s->busReady[0] || s->busReady[1];
+}
+
+void runVoocHandshakeProbe(SuperVoocCtx *s, bool flipWcd, uint8_t *outRx, uint8_t *outFlag) {
+    uint8_t origEn = 0, origSel0 = 0;
+    bool wcdFlipped = false;
+    if (flipWcd && s->telem.wcd_ok) {
+        if (scWriteByte(s, 2u, 0x00u, 0x04u) == 0 &&
+            scReadByte(s, 2u, 0x03u, &origEn) == 0 &&
+            scReadByte(s, 2u, 0x04u, &origSel0) == 0) {
+            // Switch WCD939x DNL/DPR from USB (1/1) to alternate path (0/0 = L/R -> VOOC PHY)
+            (void)scWriteByte(s, 2u, 0x04u, static_cast<uint8_t>(origSel0 & ~0x0cu));
+            (void)scWriteByte(s, 2u, 0x03u, static_cast<uint8_t>(origEn | 0x98u));
+            wcdFlipped = true;
+            IOSleep(15);
+        }
+    }
+
+    (void)scWriteByte(s, 0u, kRegVoocPreHi, 0x00u);
+    (void)scWriteByte(s, 0u, kRegVoocPreLo, 0x00u);
+    (void)scUpdateBits(s, 0u, kRegVoocCtrl2, 0x60u, 0x60u);
+    (void)scWriteByte(s, 0u, kRegVooc21, 0x31u);
+    IOSleep(30);
+    (void)scWriteByte(s, 0u, kRegVooc21, 0x21u);
+    (void)scWriteByte(s, 0u, kRegVooc22, 0x00u);
+    (void)scWriteByte(s, 0u, kRegVoocTiming, 0xd1u);
+    (void)scWriteByte(s, 0u, kRegVoocTxHi, 0x00u);
+    (void)scWriteByte(s, 0u, kRegVoocTxLo, 0x00u);
+    (void)scWriteByte(s, 0u, kRegVoocIntMask, 0x05u);
+    (void)scWriteByte(s, 0u, kRegVoocCtrl, 0x81u); // Send VOOC handshake!
+
+    uint8_t firstRx = 0, firstFlag = 0;
+    uint32_t rxHits = 0;
+    for (unsigned p = 0; p < 125u; ++p) {
+        IOSleep(2);
+        uint8_t rx = 0, fl = 0;
+        if (scReadByte(s, 0u, kRegVoocRxData, &rx) == 0 &&
+            scReadByte(s, 0u, kRegVoocRxFlag, &fl) == 0) {
+            if (rx != 0u || (fl & 0x0au) != 0u) {
+                if (rxHits == 0u) { firstRx = rx; firstFlag = fl; }
+                rxHits++;
+                iceland_power_log("[svooc] hs-probe(wcd=%u) t=%ums rx=0x%02x flag=0x%02x\n",
+                                  wcdFlipped ? 1u : 0u, (p + 1u) * 2u, rx, fl);
+                if (rxHits >= 4u) break;
+            }
+        }
+    }
+    (void)scWriteByte(s, 0u, kRegVoocCtrl, 0x00u);
+    (void)scWriteByte(s, 0u, kRegVoocIntMask, 0x7fu);
+    (void)scWriteByte(s, 0u, kRegVooc21, 0xc0u);
+    if (wcdFlipped) {
+        (void)scWriteByte(s, 2u, 0x00u, 0x04u);
+        (void)scWriteByte(s, 2u, 0x04u, origSel0);
+        (void)scWriteByte(s, 2u, 0x03u, origEn);
+    }
+    if (outRx) *outRx = firstRx;
+    if (outFlag) *outFlag = firstFlag;
+    iceland_power_log("[svooc] hs-probe(wcd=%u) done hits=%u first_rx=0x%02x first_flag=0x%02x\n",
+                      wcdFlipped ? 1u : 0u, rxHits, firstRx, firstFlag);
 }
 
 void superVoocWorker(void *, wait_result_t) {
@@ -310,12 +388,23 @@ void superVoocWorker(void *, wait_result_t) {
     bool mOk = (s->busReady[0] && scReadByte(s, 0u, kRegDeviceId, &mId) == 0 && (mId == 0x4au || mId == 0x49u));
     bool sOk = (s->busReady[1] && scReadByte(s, 1u, kRegDeviceId, &sId) == 0 && (sId == 0x4au || sId == 0x49u));
 
+    // Probe WCD939x USBSS (i2c@a8c000, addr 0x0E) page 4 regs 0x03 (ENABLE) & 0x04 (SELECT0)
+    uint8_t wEn = 0, wSel0 = 0;
+    bool wOk = (s->busReady[2] && scWriteByte(s, 2u, 0x00u, 0x04u) == 0 &&
+                scReadByte(s, 2u, 0x03u, &wEn) == 0 && scReadByte(s, 2u, 0x04u, &wSel0) == 0);
+
     s->telem.probed    = 1u;
     s->telem.master_ok = mOk ? 1u : 0u;
     s->telem.slave_ok  = sOk ? 1u : 0u;
     s->telem.master_id = mId;
     s->telem.slave_id  = sId;
-    s->telem.active_mode = 0u; // Phase B1: read-only telemetry
+    s->telem.wcd_ok    = wOk ? 1u : 0u;
+    s->telem.wcd_en    = wEn;
+    s->telem.wcd_sel0  = wSel0;
+    s->telem.active_mode = 0u;
+
+    iceland_power_log("[svooc] wcd939x ok=%u en=0x%02x sel0=0x%02x\n",
+                      wOk ? 1u : 0u, wEn, wSel0);
 
     if (mOk) {
         // Enable ADC only (reg 0x11 bit 7 = 0x80) — zero charge-pump switching!
@@ -327,7 +416,8 @@ void superVoocWorker(void *, wait_result_t) {
     if (mOk || sOk) IOSleep(40); // Let ADC complete first conversion
 
     uint32_t sampleCount = 0;
-    bool handshakeProbed = false;
+    uint32_t lastProbeSample = 0;
+    bool prevOnline = false;
     while (!__atomic_load_n(&s->stopFlag, __ATOMIC_ACQUIRE)) {
         if (mOk) {
             uint8_t r07 = 0, r2b = 0, r2f = 0;
@@ -346,46 +436,25 @@ void superVoocWorker(void *, wait_result_t) {
                 s->telem.vout_mv = vout;
             }
 
-            // Phase B1.5: Safe handshake-only probe (charge pump stays OFF, VBUS stays 5V).
-            // Tests whether SC8547 VOOC PHY receives the OnePlus 67W adapter's reply on D+/D-.
-            if (!handshakeProbed && s->telem.vbus_mv > 4200 && sampleCount >= 1u) {
-                handshakeProbed = true;
-                (void)scWriteByte(s, 0u, kRegVoocPreHi, 0x00u);
-                (void)scWriteByte(s, 0u, kRegVoocPreLo, 0x00u);
-                (void)scUpdateBits(s, 0u, kRegVoocCtrl2, 0x60u, 0x60u);
-                (void)scWriteByte(s, 0u, kRegVooc21, 0x31u);
-                IOSleep(30);
-                (void)scWriteByte(s, 0u, kRegVooc21, 0x21u);
-                (void)scWriteByte(s, 0u, kRegVooc22, 0x00u);
-                (void)scWriteByte(s, 0u, kRegVoocTiming, 0xd1u);
-                (void)scWriteByte(s, 0u, kRegVoocTxHi, 0x00u);
-                (void)scWriteByte(s, 0u, kRegVoocTxLo, 0x00u);
-                (void)scWriteByte(s, 0u, kRegVoocIntMask, 0x05u);
-                (void)scWriteByte(s, 0u, kRegVoocCtrl, 0x81u); // Send VOOC handshake!
-
-                uint8_t firstRx = 0, firstFlag = 0;
-                uint32_t rxHits = 0;
-                for (unsigned p = 0; p < 125u; ++p) {
-                    IOSleep(2);
+            const bool online = (s->telem.vbus_mv > 4200);
+            if (!online) {
+                prevOnline = false;
+            } else {
+                // Re-probe on new plug-in OR every 10 samples (~20s) until we capture a valid VOOC RX byte.
+                const bool plugEvent = !prevOnline;
+                prevOnline = true;
+                if (s->telem.hs_rx == 0u &&
+                    (plugEvent || (sampleCount >= 2u && (sampleCount - lastProbeSample) >= 10u))) {
+                    lastProbeSample = sampleCount;
                     uint8_t rx = 0, fl = 0;
-                    if (scReadByte(s, 0u, kRegVoocRxData, &rx) == 0 &&
-                        scReadByte(s, 0u, kRegVoocRxFlag, &fl) == 0) {
-                        if (rx != 0u || (fl & 0x0au) != 0u) {
-                            if (rxHits == 0u) { firstRx = rx; firstFlag = fl; }
-                            rxHits++;
-                            iceland_power_log("[svooc] hs-probe t=%ums rx=0x%02x flag=0x%02x\n",
-                                              (p + 1u) * 2u, rx, fl);
-                            if (rxHits >= 4u) break;
-                        }
+                    runVoocHandshakeProbe(s, false, &rx, &fl);
+                    if (rx == 0u && s->telem.wcd_ok) {
+                        runVoocHandshakeProbe(s, true, &rx, &fl);
                     }
+                    s->telem.hs_rx = rx;
+                    s->telem.hs_flag = fl;
+                    s->telem.active_mode = (rx != 0u) ? 1u : 0u;
                 }
-                // Return VOOC PHY cleanly to idle (charge pump never touched)
-                (void)scWriteByte(s, 0u, kRegVoocCtrl, 0x00u);
-                (void)scWriteByte(s, 0u, kRegVoocIntMask, 0x7fu);
-                (void)scWriteByte(s, 0u, kRegVooc21, 0xc0u);
-                s->telem.active_mode = (firstRx != 0u) ? 1u : 0u;
-                iceland_power_log("[svooc] hs-probe done hits=%u first_rx=0x%02x first_flag=0x%02x\n",
-                                  rxHits, firstRx, firstFlag);
             }
         }
         if (sOk) {
