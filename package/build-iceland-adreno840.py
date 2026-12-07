@@ -154,7 +154,8 @@ def main():
     smmu_dir = locate('kits/ArmSmmu4K')
     fw_kit_dir = locate('kits/AdrenoFirmware')
     pm4_dir = locate('kits/AdrenoPM4')
-    fw_dir = Path(os.environ.get('ICELAND_GPU_FW_DIR', '/mnt/e/unixnu-pad3pro-macos/inputs/gpu-fw'))
+    default_fw_dir = device.parents[1] / 'inputs/gpu-fw'
+    fw_dir = Path(os.environ.get('ICELAND_GPU_FW_DIR', str(default_fw_dir)))
 
     out = tree / 'build/adreno740'
     objs_dir = out / 'objs'

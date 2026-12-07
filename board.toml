@@ -47,9 +47,9 @@ archives = [
   "build-libpthread-kernel.py",
   "component:RamBlock",
   "component:AppleKeyStoreState",
-  "/mnt/e/unixnu-pad3pro-macos/checkouts/UniXNU-iceland/package/build-iceland-source-storage.py",
-  "/mnt/e/unixnu-pad3pro-macos/checkouts/UniXNU-iceland/package/build-iceland-legacy-display.py",
-  "/mnt/e/unixnu-pad3pro-macos/checkouts/UniXNU-iceland/package/build-iceland-adreno840.py",
+  "build-iceland-source-storage.py",
+  "build-iceland-legacy-display.py",
+  "build-iceland-adreno840.py",
 ]
 
 [device_tree]
@@ -143,7 +143,7 @@ owned_memory_outside_ranges = 64
 # Fixed Low-DDR DMA arenas used by board drivers (must NOT be adopted by XNU VM)
 owned_memory_outside_reserved = [
   "0xac000000:0x00100000", # IcelandAudioProbe kLowDmaPa (64 KiB 32-bit DMA)
-  "0xb0000000:0x08000000", # IcelandWifiProbe kWifiDmaPa (128 MiB Peach DMA arena)
+  "0xb0000000:0x08000000", # IcelandWifiRuntime kWifiDmaPa (128 MiB Peach DMA arena)
 ]
 packed_data_ramdisk = true
 persistent_data = true

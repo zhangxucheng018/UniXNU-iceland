@@ -92,9 +92,10 @@ def main():
     tree = args.tree.resolve()
     device = args.device.resolve()
     storage = (tree / 'refer/IOStorageFamily').resolve()
+    unixnu = (device.parent / 'UniXNU').resolve()
     unixnu_scripts = tree / 'scripts'
     if not (unixnu_scripts / 'build-sheng-source-drivers.py').is_file():
-        unixnu_scripts = Path('/mnt/e/unixnu-pad3pro-macos/checkouts/UniXNU/scripts')
+        unixnu_scripts = unixnu / 'scripts'
 
     build = helper('source_compile', unixnu_scripts / 'build-sheng-source-drivers.py')
     target = helper('source_target', unixnu_scripts / 'kernel_target.py')
@@ -144,7 +145,7 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
     pkg = device / 'package'
     ramblock_cpp = tree / 'drivers/RamBlock/NativeRamBlock.cpp'
     if not ramblock_cpp.is_file():
-        ramblock_cpp = Path('/mnt/e/unixnu-pad3pro-macos/checkouts/UniXNU/drivers/RamBlock/NativeRamBlock.cpp')
+        ramblock_cpp = unixnu / 'drivers/RamBlock/NativeRamBlock.cpp'
 
     includes = [
         '-I', str(headers_inc),

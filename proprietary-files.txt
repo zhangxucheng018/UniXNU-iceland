@@ -1,14 +1,40 @@
-# Proprietary firmware files extracted locally from stock OPD2513 /vendor/firmware (never committed).
-# Phase 6 (Adreno 840v2, qcom,chipid 0x44050a01):
-# vendor/firmware/gen80000_aqe.fw
-# vendor/firmware/gen80000_gmu.bin
-# vendor/firmware/gen80000_sqe.fw
-# vendor/firmware/gen80000_zap.mbn
+# Proprietary firmware files extracted locally from stock OPD2513 partitions (NEVER committed to Git).
+# All blobs must stay outside this repository (e.g. under inputs/ or .cache/firmware/).
+
+# Adreno 840 (chip_id 0x44050a31, gen8_2_1) GPU firmware (ICELAND_GPU_FW_DIR):
 # vendor/firmware/gen80200_aqe.fw
 # vendor/firmware/gen80200_gmu.bin
 # vendor/firmware/gen80200_sqe.fw
 # vendor/firmware/gen80200_zap.mbn
+
+# Optional SM8850P family reference GPU firmware variants:
+# vendor/firmware/gen80000_aqe.fw
+# vendor/firmware/gen80000_gmu.bin
+# vendor/firmware/gen80000_sqe.fw
+# vendor/firmware/gen80000_zap.mbn
 # vendor/firmware/gen80900_aqe.fw
 # vendor/firmware/gen80900_gmu.bin
 # vendor/firmware/gen80900_sqe.fw
 # vendor/firmware/gen80900_zap.mbn
+
+# Touch controller (Novatek NT36536 cascade SPI):
+# vendor/firmware/FW_NT36536_HUAXING.img
+
+# Wi-Fi (Qualcomm WCN7860 / Peach PCIe0, 17cb:110e):
+# vendor/firmware_mnt/image/amss20.bin
+# vendor/firmware_mnt/image/m3.bin
+# vendor/firmware_mnt/image/aux_ucode.bin
+# vendor/firmware_mnt/image/bdwlan.elf
+# vendor/firmware_mnt/image/regdb.bin
+# vendor/firmware_mnt/image/qdss_trace_config.cfg
+
+# Bluetooth (Qualcomm WCN786x QUP3 SE5 HS-UART):
+# vendor/bt_firmware/image/brhbtfw20.tlv
+# vendor/bt_firmware/image/brhbtnv20.bin
+
+# Audio DSP (SM8850P ADSP):
+# vendor/firmware_mnt/image/adsp.mdt
+# vendor/firmware_mnt/image/adsp_dtbs.elf
+# vendor/firmware_mnt/image/adspr.jsn
+# vendor/firmware_mnt/image/adsps.jsn
+# vendor/firmware_mnt/image/adspua.jsn

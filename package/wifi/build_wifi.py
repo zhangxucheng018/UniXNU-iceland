@@ -18,7 +18,8 @@ def build_wifi_objects(*, pkg: Path, out: Path, compile_c, compile_cpp):
         ath_objs_dir = Path(ath_env)
     else:
         cand = next((p / 'ath12k-wifi-macos27' for p in out.parents if (p / 'ath12k-wifi-macos27').is_dir()), None)
-        ath_objs_dir = cand if cand is not None else Path('/home/hai/unixnu-out/iceland/ath12k-wifi-macos27')
+        default_out = Path(os.environ.get('UNIXNU_OUT', str(Path.home() / 'unixnu-out')))
+        ath_objs_dir = cand if cand is not None else (default_out / 'iceland/ath12k-wifi-macos27')
     ath_objs = sorted(ath_objs_dir.glob('*.o'))
     assert ath_objs, f'Missing compiled Ath12kWifi objects in {ath_objs_dir}'
 

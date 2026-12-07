@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Build helper for OnePlus Pad 3 Pro (OPD2513) NT36536 SPI Touch + IOHIDDevice (26C5035r)."""
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -89,14 +90,16 @@ def build_touch_objects(
             target_h = dst / h.name
             if not target_h.exists():
                 shutil.copyfile(h, target_h)
-    gfx_hdr = Path('/home/hai/droidvm-build/macos/toolchains/sdks/MacOSX26.1.sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/IOKit/graphics/IOGraphicsTypes.h')
+    macos_sdk_env = os.environ.get('ICELAND_MACOS_SDK')
+    macos_sdk = Path(macos_sdk_env) if macos_sdk_env else (Path.home() / 'droidvm-build/macos/toolchains/sdks/MacOSX26.1.sdk')
+    macos_sdk_kernel_hdr = macos_sdk / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'
+    gfx_hdr = macos_sdk_kernel_hdr / 'IOKit/graphics/IOGraphicsTypes.h'
     if gfx_hdr.is_file():
         gfx_dst = hid_inc / 'IOKit/graphics'
         gfx_dst.mkdir(parents=True, exist_ok=True)
         if not (gfx_dst / 'IOGraphicsTypes.h').exists():
             shutil.copyfile(gfx_hdr, gfx_dst / 'IOGraphicsTypes.h')
 
-    macos_sdk_kernel_hdr = Path('/home/hai/droidvm-build/macos/toolchains/sdks/MacOSX26.1.sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers')
     sdk_kernel_hdr = macos_sdk_kernel_hdr if macos_sdk_kernel_hdr.is_dir() else (tree / '.cache/fakeroot/System/Library/Frameworks/Kernel.framework/Versions/A/Headers')
     sdk_usr_hdr = tree / '.cache/fakeroot/usr/include'
     hid_obj = touch_out / 'NativeHidInput.o'
