@@ -71,14 +71,23 @@ constexpr uint32_t kVoteQup2Bits   = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 
 constexpr uint32_t kSclCounters    = (5u << 20) | (11u << 10) | 22u;
 constexpr uint32_t kClkCfg         = (2u << 4) | 1u;
 
-// Verified SC8547D registers from OPD2513 oplus_chg_v2.ko:
-constexpr uint8_t  kRegChgCtrl     = 0x07u; // Master: 0x83=en/0x03=dis; Slave: 0x84=en/0x04=dis
+// Verified SC8547/SC8547D registers from OPD2513 oplus_chg_v2.ko:
+constexpr uint8_t  kRegChgCtrl     = 0x07u; // 0x49: 0x80=en/0x00=dis; 0x4A: 0x83=en/0x03=dis
 [[maybe_unused]] constexpr uint8_t kRegWdCtrl = 0x09u; // bits 2:0 watchdog
 constexpr uint8_t  kRegAdcCtrl     = 0x11u; // bit 7 = ADC_EN (0x80), bit 5 = ADC_FREEZE (0x20)
 constexpr uint8_t  kRegAdcStart    = 0x13u; // 10 bytes: IBUS, VBUS, VAC, VBAT, VOUT
-constexpr uint8_t  kRegVoocCtrl    = 0x2bu; // 0x81 = handshake, 0x00 = disable
+constexpr uint8_t  kRegVooc21      = 0x21u; // VOOC PHY reset/mode: 0x31 -> 30ms -> 0x21 (reset: 0xc0)
+constexpr uint8_t  kRegVooc22      = 0x22u; // VOOC PHY cfg: 0x00
+constexpr uint8_t  kRegVoocCtrl    = 0x2bu; // 0x81 = send handshake, 0x00 = disable
+constexpr uint8_t  kRegVoocTxHi    = 0x2cu;
+constexpr uint8_t  kRegVoocTxLo    = 0x2du;
+constexpr uint8_t  kRegVoocRxData  = 0x2eu; // Adapter RX byte
+constexpr uint8_t  kRegVoocRxFlag  = 0x2fu; // bit 3 = RX_DONE, bit 1 = RX_ERR/TIMEOUT
 constexpr uint8_t  kRegVoocIntMask = 0x30u; // 0x7f = mask all, 0x05 = active
-constexpr uint8_t  kRegVoocIntFlag = 0x31u;
+constexpr uint8_t  kRegVoocPreHi   = 0x31u; // Predata high / int flag
+constexpr uint8_t  kRegVoocPreLo   = 0x32u; // Predata low
+constexpr uint8_t  kRegVoocTiming  = 0x33u; // 0xd1
+constexpr uint8_t  kRegVoocCtrl2   = 0x34u; // 0x60
 constexpr uint8_t  kRegDeviceId    = 0x36u; // 0x4A = SC8547D, 0x49 = SC8547A/B
 
 struct Region {
@@ -318,15 +327,16 @@ void superVoocWorker(void *, wait_result_t) {
     if (mOk || sOk) IOSleep(40); // Let ADC complete first conversion
 
     uint32_t sampleCount = 0;
+    bool handshakeProbed = false;
     while (!__atomic_load_n(&s->stopFlag, __ATOMIC_ACQUIRE)) {
         if (mOk) {
-            uint8_t r07 = 0, r2b = 0, r31 = 0;
+            uint8_t r07 = 0, r2b = 0, r2f = 0;
             (void)scReadByte(s, 0u, kRegChgCtrl, &r07);
             (void)scReadByte(s, 0u, kRegVoocCtrl, &r2b);
-            (void)scReadByte(s, 0u, kRegVoocIntFlag, &r31);
+            (void)scReadByte(s, 0u, kRegVoocRxFlag, &r2f);
             s->telem.master_r07 = r07;
             s->telem.vooc_ctrl  = r2b;
-            s->telem.vooc_int   = r31;
+            s->telem.vooc_int   = r2f;
             int32_t ibus = 0, vbus = 0, vac = 0, vbat = 0, vout = 0;
             if (readAdcSnapshot(s, 0u, &ibus, &vbus, &vac, &vbat, &vout)) {
                 s->telem.ibus_ma = ibus;
@@ -334,6 +344,48 @@ void superVoocWorker(void *, wait_result_t) {
                 s->telem.vac_mv  = vac;
                 s->telem.vbat_mv = vbat;
                 s->telem.vout_mv = vout;
+            }
+
+            // Phase B1.5: Safe handshake-only probe (charge pump stays OFF, VBUS stays 5V).
+            // Tests whether SC8547 VOOC PHY receives the OnePlus 67W adapter's reply on D+/D-.
+            if (!handshakeProbed && s->telem.vbus_mv > 4200 && sampleCount >= 1u) {
+                handshakeProbed = true;
+                (void)scWriteByte(s, 0u, kRegVoocPreHi, 0x00u);
+                (void)scWriteByte(s, 0u, kRegVoocPreLo, 0x00u);
+                (void)scUpdateBits(s, 0u, kRegVoocCtrl2, 0x60u, 0x60u);
+                (void)scWriteByte(s, 0u, kRegVooc21, 0x31u);
+                IOSleep(30);
+                (void)scWriteByte(s, 0u, kRegVooc21, 0x21u);
+                (void)scWriteByte(s, 0u, kRegVooc22, 0x00u);
+                (void)scWriteByte(s, 0u, kRegVoocTiming, 0xd1u);
+                (void)scWriteByte(s, 0u, kRegVoocTxHi, 0x00u);
+                (void)scWriteByte(s, 0u, kRegVoocTxLo, 0x00u);
+                (void)scWriteByte(s, 0u, kRegVoocIntMask, 0x05u);
+                (void)scWriteByte(s, 0u, kRegVoocCtrl, 0x81u); // Send VOOC handshake!
+
+                uint8_t firstRx = 0, firstFlag = 0;
+                uint32_t rxHits = 0;
+                for (unsigned p = 0; p < 125u; ++p) {
+                    IOSleep(2);
+                    uint8_t rx = 0, fl = 0;
+                    if (scReadByte(s, 0u, kRegVoocRxData, &rx) == 0 &&
+                        scReadByte(s, 0u, kRegVoocRxFlag, &fl) == 0) {
+                        if (rx != 0u || (fl & 0x0au) != 0u) {
+                            if (rxHits == 0u) { firstRx = rx; firstFlag = fl; }
+                            rxHits++;
+                            iceland_power_log("[svooc] hs-probe t=%ums rx=0x%02x flag=0x%02x\n",
+                                              (p + 1u) * 2u, rx, fl);
+                            if (rxHits >= 4u) break;
+                        }
+                    }
+                }
+                // Return VOOC PHY cleanly to idle (charge pump never touched)
+                (void)scWriteByte(s, 0u, kRegVoocCtrl, 0x00u);
+                (void)scWriteByte(s, 0u, kRegVoocIntMask, 0x7fu);
+                (void)scWriteByte(s, 0u, kRegVooc21, 0xc0u);
+                s->telem.active_mode = (firstRx != 0u) ? 1u : 0u;
+                iceland_power_log("[svooc] hs-probe done hits=%u first_rx=0x%02x first_flag=0x%02x\n",
+                                  rxHits, firstRx, firstFlag);
             }
         }
         if (sOk) {
