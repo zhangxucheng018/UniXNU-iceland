@@ -140,18 +140,21 @@ evidence = [
 id = "input"
 status = "device-verified"
 components = []
-paths = ["package/touch/**", "package/usb/**", "package/hid-device-26C5035r.json", "package/usb-xdci-26C5035r.json", "package/usb-xhci-26C5035r.json"]
+paths = ["package/touch/**", "package/pogo/**", "package/usb/**", "package/hid-device-26C5035r.json", "package/usb-xdci-26C5035r.json", "package/usb-xhci-26C5035r.json"]
 inputs = ["Touch IC novatek,nf_nt36536 on 1a80000.spi (qupv3_4_geni_se@1ac0000, SPI IRQ 856, GPIOs 48..51 with SM8850P EGPIO_ENABLE BIT(12) + IRQ 158) + FW_NT36536_HUAXING.img; USB-C DWC3 dwc3@a600000 (AppleUSBXDCI + AppleUSBXHCI, SPI IRQ 0x85, orient GPIO 60)."]
 configuration = ["PIO/FIFO QcomGeniSpi + IcelandNvtProtocol (verified NT36536 register map 0x130900 / 0x1FC825 / 0x1FCC30..0x1FCC80 / 0x1FB532) + NativeHidInput/NativeHidTouch (76 IOHIDDevice PAC bindings); IcelandDwc3 (299 AppleUSBXDCI/XHCI PAC bindings with USB30_PRIM GDSC 0x39004 + clocks guard)."]
 procedure = ["Real-device full-6subsys-v14 & full-6subsys-v15 unattended boots on OPD2513 (touch=4, touch-hid=1, offline-hid-input=1, usb=2)."]
 findings = [
   "2026-12-02: Real-silicon verified on OPD2513 (full-6subsys-v15): NT36536 identified (id=15 0e 00 23 65 03 cascade=1), firmware downloaded on att=1 polls=1 with 100% HW CRC match (crcf=0x00, ilm=68d95ad2/68d95ad2, dlm=d654612f/d654612f, rst=a0, evbuf=0x130900, ver=0x15, max=33920x24000, txrx=60x40), READY scanning, AppleUserHIDEventDriver bound to NativeHidInput & NativeHidTouch (start(IOHIDInterface) ok); DWC3 USB-C verified (gdsc=(1,1), clks=(1,1,1), GSNPSID=0x33313130, AppleUSBXDCI/XHCI loaded, READY stage=12, device role active cable(true)=0x8, live SOF ticking).",
   "2026-12-06: Added NT36536 HID event reporting refinements (IcelandHidProbe.cpp / IcelandTouchProbe.cpp) and DWC3 USB-C host/device role fixes (IcelandDwc3.cpp / IcelandUsbProbe.cpp), and made build_touch.py macOS SDK path env-overridable via ICELAND_MACOS_SDK.",
+  "The OPD2513 cover uses QUP3 SE4 at 921600 8N1. With offline-hid-input=1 pogo-kbd=4 the combined device also accepts relative pointer reports. Typing, pointer motion and two-, three- and four-finger gestures were observed on a development build. The isolated change still needs a standalone device boot.",
 ]
 completion = ["Touches map to the 3392x2400 display, hardware buttons work, and USB-C XDCI/XHCI operates macOS desktop peripherals."]
 limits = ["USB-C dual-role hot-swap edge cases and high-res multi-touch gestures continue to be refined during desktop testing."]
 next_action = ["Verify sustained USB-C hub/HID hot-plug and multi-touch gesture stability in interactive desktop sessions."]
 evidence = [
+  { kind = "source", reference = "package/pogo/IcelandPogoKeyboard.cpp", result = "Board-specific SE4 clock, SPMI power and TX gating, UART loopback, attach and handshake." },
+  { kind = "source", reference = "package/pogo/tests/PogoProtocolTest.cpp", result = "Host tests cover framing, CRC rejection, key release, media usages, pointer and gesture mapping." },
   { kind = "source", reference = "package/touch/IcelandTouchProbe.cpp", result = "NT36536 PIO/FIFO SPI touch + NativeHidInput IOHIDDevice (76 PAC bindings) prelinked cleanly." },
   { kind = "source", reference = "package/usb/IcelandDwc3.cpp", result = "SM8850P DWC3 AppleUSBXDCI+XHCI (299 PAC bindings) with USB30_PRIM GDSC/clock guards prelinked cleanly." },
   { kind = "device", reference = "evidence/full-6subsys-v15-boot.log", command = "probes/ufs_log_loop.py loop build/guardian_macos_full_boot.img --label full-6subsys-v15 --rounds 1", revision = "29df95c0d7020fb5546a12851cb09461046d2e98", result = "Real-silicon OPD2513: NT36536 id=15 0e 00 23 65 03 cascade=1, FW download rc=0 att=1 polls=1 crcf=0x00 ilm=68d95ad2/68d95ad2 dlm=d654612f/d654612f rst=a0 evbuf=0x130900 ver=0x15 max=33920x24000, AppleUserHIDEventDriver start(IOHIDInterface) ok; DWC3 GSNPSID=0x33313130 AppleUSBXDCI/XHCI READY stage=12 with live SOF ticking." },
@@ -234,6 +237,7 @@ procedure = ["Build power subsystem objects into libNativeLegacyDisplay.late.a a
 findings = [
   "2026-12-01: Live test proved Gunyah HW WDT routes to Qualcomm 900E on OnePlus XBL; PSCI SYSTEM_RESET (0x84000009) reliably returns to Android _b.",
   "2026-12-06: Implemented full SM8850P power suite: native SOCCP PMIC GLINK BATTMGR (zero timeouts, fixed prop table) publishing AppleSmartBattery + BatteryData (100% health, mAh units) + SOCCP 0x300 USB-PD 9V/27W + 5A FCC; SCMI PDP0/PDP1 cpufreq with TSENS thermal guard, 45s boot boost, and adaptive idle OPP; SPMI observer hardware buttons; shared WCN 6-rail RPMh power sequencer; dual KTZ8869 AppleARMBacklight; and SuperVOOC Phase B1/B1.5/B1.6 read-only SC8547D ADC + WCD939x DPDM + VOOC PHY handshake probe (charge-pump switching disabled for safety).",
+  "Keyboard display brightness steps use the existing backlight request timer. The UART worker never accesses the KTZ8869 bus directly.",
 ]
 completion = ["PSCI reset/shutdown works cleanly; battery/USB-PD telemetry, cpufreq/thermal control, backlight, and hardware buttons operate reliably on macOS."]
 limits = ["SuperVOOC charge-pump switching (SC8547D reg 0x07 bit 7) remains intentionally disabled during Phase B1.x handshake/telemetry bring-up."]
