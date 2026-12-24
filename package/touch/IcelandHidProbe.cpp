@@ -6,6 +6,9 @@
 // Built-In, DisplayIntegrated, PrimaryUsagePage=0x0d, PrimaryUsage=4, displayUUID, kUSBContainerID.
 #include <IOKit/IOService.h>
 #include <IOKit/IOLib.h>
+#include <IOKit/IOBufferMemoryDescriptor.h>
+#include <IOKit/IOWorkLoop.h>
+#include <IOKit/hid/IOHIDDevice.h>
 #include <libkern/c++/OSBoolean.h>
 #include <libkern/c++/OSMetaClass.h>
 #include <libkern/c++/OSNumber.h>
@@ -25,7 +28,36 @@ extern "C" IOService *native_hid_touch_allocate(void);
 extern "C" kern_return_t OSKextLoadKextWithIdentifier(const char *);
 extern "C" void iceland_power_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
+extern "C" void iceland_pogo_probe(void);
+
 namespace {
+// The combined device is kept alive by hidWorker for the lifetime of the system.
+IOHIDDevice *keyboardDevice = nullptr;
+
+struct PogoReport {
+    const uint8_t *bytes;
+    size_t size;
+};
+
+IOReturn submitPogo(OSObject *owner, void *data, void *, void *, void *) {
+    auto *device = static_cast<IOHIDDevice *>(owner);
+    if (device->isInactive()) return kIOReturnOffline;
+    const auto &report = *static_cast<PogoReport *>(data);
+    auto *buffer = IOBufferMemoryDescriptor::withBytes(report.bytes, report.size, kIODirectionNone);
+    if (!buffer) return kIOReturnNoMemory;
+    IOReturn result = device->handleReport(buffer, kIOHIDReportTypeInput, 0);
+    buffer->release();
+    return result;
+}
+
+int sendPogo(const uint8_t *bytes, size_t size) {
+    IOHIDDevice *device = __atomic_load_n(&keyboardDevice, __ATOMIC_ACQUIRE);
+    IOWorkLoop *loop = device ? device->getWorkLoop() : nullptr;
+    if (!loop) return kIOReturnNotReady;
+    PogoReport report{bytes, size};
+    return loop->runAction(submitPogo, device, &report);
+}
+
 static IORegistryEntry *findEventDriver(IORegistryEntry *parent, unsigned depth) {
     if (!parent || !depth) return nullptr;
     OSIterator *it = parent->getChildIterator(gIOServicePlane);
@@ -109,6 +141,21 @@ static void digitizerPairGuard(void *context, wait_result_t) {
 }  // namespace
 
 extern "C" {
+int iceland_pogo_pointer(const uint8_t *report) {
+    return sendPogo(report, 6);
+}
+
+int iceland_pogo_consumer(uint8_t bits) {
+    const uint8_t report[] = {2, bits};
+    return sendPogo(report, sizeof(report));
+}
+
+int iceland_pogo_report(const uint8_t *keys) {
+    uint8_t report[9] = {1};
+    memcpy(report + 1, keys, 8);
+    return sendPogo(report, sizeof(report));
+}
+
 volatile uint32_t native_hid_stage = 0;
 volatile int native_hid_load_status = -1;
 volatile int native_hid_input_meta_status = -1;
@@ -186,6 +233,8 @@ void hidWorker(void *, wait_result_t) {
         started = device->init() && device->attach(parent) && device->start(parent);
         if (started) {
             device->registerService();
+            __atomic_store_n(&keyboardDevice, static_cast<IOHIDDevice *>(device), __ATOMIC_RELEASE);
+            iceland_pogo_probe();
             thread_t guard = nullptr;
             if (kernel_thread_start(digitizerPairGuard, device, &guard) == KERN_SUCCESS) {
                 thread_deallocate(guard);

@@ -106,6 +106,8 @@ uint32_t gWriteCount = 0;
 uint32_t gWriteErrors = 0;
 
 volatile uint64_t gRequest = 0;
+IOTimerEventSource *gKeyTimer = nullptr;
+int gKeySteps = 0;
 volatile uint32_t gSystemAsleep = 0;
 volatile uint32_t gDisplayOff = 0;
 volatile uint32_t gClamshellDark = 0;
@@ -321,6 +323,16 @@ class IcelandBacklight : public IOService {
         if (!self) return;
         uint64_t r = __atomic_exchange_n(&gRequest, 0ULL, __ATOMIC_ACQ_REL);
         if (r >> 63) self->beginFade((uint32_t)((r >> 16) & 0xffffu), (uint32_t)(r & 0xffffu));
+        int steps = __atomic_exchange_n(&gKeySteps, 0, __ATOMIC_ACQ_REL);
+        if (steps) {
+            // 16 steps across the manual range. Keep the panel visible at minimum.
+            constexpr int floor = 180;
+            constexpr int increment = (kMaxLevel - floor) / 16;
+            int goal = (int)self->to + (steps > 16 ? 16 : steps < -16 ? -16 : steps) * increment;
+            uint32_t out = goal < floor ? floor : goal > (int)kMaxLevel ? kMaxLevel : (uint32_t)goal;
+            self->beginFade(out, 0);
+            self->publishParams(out);
+        }
     }
 
     static void powerFired(OSObject *owner, IOTimerEventSource *) {
@@ -462,6 +474,7 @@ class IcelandBacklight : public IOService {
         publishCalibration();
         publishParams(level);
         registerService();
+        __atomic_store_n(&gKeyTimer, reqTimer, __ATOMIC_RELEASE);
         iceland_power_log("[backlight] KTZ8869 published as %s (ctrl=%u): master=%d slave=%d init=%u max=%u\n",
                           imp ? "AppleARMBacklight" : "IcelandBacklight",
                           control, gInitLevel[0], gInitLevel[1], level, kMaxLevel);
@@ -620,6 +633,14 @@ const OSMetaClass *IcelandBacklight::getMetaClass() const {
 }
 OSMetaClassConstructorInit(IcelandBacklight, IOService, )
 OSDefineDefaultStructors(IcelandBacklight, IOService)
+
+// Keep KTZ bus access on the backlight work loop, outside the UART parser.
+extern "C" void iceland_backlight_step(int step) {
+    IOTimerEventSource *timer = __atomic_load_n(&gKeyTimer, __ATOMIC_ACQUIRE);
+    if (!timer || (step != -1 && step != 1)) return;
+    __atomic_fetch_add(&gKeySteps, step, __ATOMIC_ACQ_REL);
+    timer->setTimeoutUS(1);
+}
 
 extern "C" void iceland_backlight_sleep(bool dark) {
     if (!gTlmmVa) return;
